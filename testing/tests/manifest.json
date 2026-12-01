@@ -7,6 +7,7 @@
 		"test-a4-flute.json",
 		"test-c4-flute.json",
 		"test-e5-flute.json",
-		"test-c4-c5-flute.json"
+		"test-c4-c5-flute.json",
+		"test-c4-c5-legato-flute.json"
 	]
 }
