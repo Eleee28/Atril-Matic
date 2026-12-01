@@ -273,7 +273,7 @@ function mergeConsecutiveNotes(notes) {
 	for (const note of notes) {
 		const last = merged.at(-1);
 
-		if (last && last.note === note.value)
+		if (last && last.note === note.note)
 			last.end = note.end;
 		else
 			merged.push({ ...note });

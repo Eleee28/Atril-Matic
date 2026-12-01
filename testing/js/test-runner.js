@@ -115,14 +115,14 @@ export function getAudioNoteRows(actual, expected) {
 		const both = expectedNote !== null && detectedNote !== null;
 
 		const startDiff = both ? detectedNote.start - expectedNote.start : null;
-		const endDiff = both ? detectedNote.start - expectedNote.start : null;
+		const endDiff = both ? detectedNote.end - expectedNote.end : null;
 
 		return {
 			expected: expectedNote,
 			detected: detectedNote,
 			startDiff,
 			endDiff,
-			passed: both && detectedNote === expectedNote &&
+			passed: both && detectedNote.note === expectedNote.note &&
 					Math.abs(startDiff) <= toleranceMs &&
 					Math.abs(endDiff) <= toleranceMs,
 		};
