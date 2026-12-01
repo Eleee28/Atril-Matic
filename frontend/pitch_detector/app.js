@@ -7,7 +7,8 @@ import init, { AudioProcessor } from '../wasm/audio_processor.js';
         let animationId = null;
 
         // Constants
-        const FFT_SIZE = 2048;
+        // const FFT_SIZE = 2048;
+        const FFT_SIZE = 4096;
 
         async function setup() {
             await init();
