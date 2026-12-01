@@ -1,13 +1,20 @@
 {
 	"tests": [
-		"test1.json",
-		"test2.json",
-		"test3.json",
-		"test-all-notes.json",
-		"test-a4-flute.json",
-		"test-c4-flute.json",
-		"test-e5-flute.json",
-		"test-c4-c5-flute.json",
-		"test-c4-c5-legato-flute.json"
+		"a_test1.json",
+		"a_test2.json",
+		"a_test-all-notes.json",
+
+		"b_test3.json",
+		"b_test-a4-flute.json",
+		"b_test-c4-flute.json",
+		"b_test-e5-flute.json",
+		"b_test-c4-c5-flute.json",
+		"b_test-c4-c5-legato-flute.json",
+
+		"c_test-track-a4.json",
+		"c_test-track-c4.json",
+		"c_test-track-e5.json",
+		"c_test-track-c4-c5.json",
+		"c_test-track-c4-c5-legato.json"
 	]
 }
