@@ -73,7 +73,8 @@ function compareResults(test, actual) {
 			);
 
 		case "audio-recognition":
-			return compareNotes(actual.notes, test.expected.notes, test.expected.toleranceMs ?? DEFAULT_TOLERANCE_MS);
+			return getAudioNoteRows(actual, test.expected).every(row => row.passed);
+			// return compareNotes(actual.notes, test.expected.notes, test.expected.toleranceMs ?? DEFAULT_TOLERANCE_MS);
 		
 		case "score-tracking":
 			return compareCursor(actual, test.expected);
@@ -83,21 +84,48 @@ function compareResults(test, actual) {
 	}
 }
 
-function compareNotes(actual, expected, toleranceMs) {
-	if (!Array.isArray(actual) || !Array.isArray(expected))
-		return false;
+// function compareNotes(actual, expected, toleranceMs) {
+// 	if (!Array.isArray(actual) || !Array.isArray(expected))
+// 		return false;
 
-	if (actual.length !== expected.length)
-		return false;
+// 	if (actual.length !== expected.length)
+// 		return false;
 
-	return expected.every((note, index) => {
-		const detected = actual[index];
+// 	return expected.every((note, index) => {
+// 		const detected = actual[index];
 
-		return (
-			detected.note === note.note &&
-			Math.abs(detected.start - note.start) <= toleranceMs &&
-			Math.abs(detected.end - note.end) <= toleranceMs
-		);
+// 		return (
+// 			detected.note === note.note &&
+// 			Math.abs(detected.start - note.start) <= toleranceMs &&
+// 			Math.abs(detected.end - note.end) <= toleranceMs
+// 		);
+// 	});
+// }
+
+export function getAudioNoteRows(actual, expected) {
+	const detectedNotes = Array.isArray(actual?.notes) ? actual.notes : [];
+	const expectedNotes = Array.isArray(expected?.notes) ? expected.notes : [];
+	const toleranceMs = expected?.toleranceMs ?? DEFAULT_TOLERANCE_MS;
+
+	const length = Math.max(detectedNotes.length, expectedNotes.length);
+
+	return Array.from({ length }, (_, index) => {
+		const expectedNote = expectedNotes[index] ?? null;
+		const detectedNote = detectedNotes[index] ?? null;
+		const both = expectedNote !== null && detectedNote !== null;
+
+		const startDiff = both ? detectedNote.start - expectedNote.start : null;
+		const endDiff = both ? detectedNote.start - expectedNote.start : null;
+
+		return {
+			expected: expectedNote,
+			detected: detectedNote,
+			startDiff,
+			endDiff,
+			passed: both && detectedNote === expectedNote &&
+					Math.abs(startDiff) <= toleranceMs &&
+					Math.abs(endDiff) <= toleranceMs,
+		};
 	});
 }
 

@@ -1,3 +1,5 @@
+import { getAudioNoteRows } from "./test-runner.js";
+
 const results = new Map();
 
 export function updateResult(result) {
@@ -154,6 +156,14 @@ function createResultElement(result) {
 		}
 	}
 
+	else if (result.type === "audio-recognition" && Array.isArray(result.actual?.notes)) {
+		const rows = getAudioNoteRows(result.actual, result.expected);
+
+		const summary = document.createElement("p");
+		summary.textContent = `${rows.filter(row => row.passed).length}/${result.expected.notes.length} notes recognized correctly`;
+		details.append(summary, createAudioNotesTable(rows));
+	}
+
 	else if (result.actual !== null) {
 		const expected = document.createElement("pre");
 		expected.textContent = `Expected: \n${JSON.stringify(result.expected, null, 2)}`;
@@ -167,4 +177,63 @@ function createResultElement(result) {
 	item.append(header, details);
 
 	return item;
+}
+
+function createAudioNotesTable(rows) {
+	const table = document.createElement("table");
+	table.className = "results-table";
+
+	const thead = document.createElement("thead");
+	const headerRow = document.createElement("tr");
+
+	for (const title of ["Expected Note", "Expected Start", "Expected End", "Detected Note", "Detected Start", "Detected End", "Δ Start", "Δ End"]) {
+		const th = document.createElement("th");
+		th.textContent = title;
+		headerRow.appendChild(th);
+	}
+
+	thead.appendChild(headerRow);
+
+	const tbody = document.createElement("tbody");
+
+	for (const row of rows) {
+		const tr = document.createElement("tr");
+
+		const values = [
+			row.expected?.note ?? "-",
+			formatMs(row.expected?.start),
+			formatMs(row.expected?.end),
+			row.detected?.note ?? "-",
+			formatMs(row.detected?.start),
+			formatMs(row.detected?.end),
+			formatDeltaMs(row.startDiff),
+			formatDeltaMs(row.endDiff),
+		];
+
+		values.forEach((value, index) => {
+			const cell = document.createElement("td");
+			cell.textContent = value;
+
+			if (index === 3)
+					cell.className = row.passed ? "note-correct" : "note-wrong";
+
+			tr.appendChild(cell);
+		});
+
+		tbody.appendChild(tr);
+	}
+
+	table.append(thead, tbody);
+
+	return table;
+}
+
+function formatMs(value) {
+	return Number.isFinite(value) ? `${value} ms` : "-";
+}
+
+function formatDeltaMs(value) {
+	if (!Number.isFinite(value))
+		return "-";
+	return `${value > 0 ? "+" : ""}${value} ms`;
 }
