@@ -1,0 +1,23 @@
+{
+	"id": "test-track-e5",
+	"name": "Track repeated E5 flute",
+	"description": "Follow four detached E5 notes",
+	"type": "score-tracking",
+	"config": {
+        "fftSize": 4096,
+        "windowSize": 4096,
+        "hopSize": 512
+    },
+	"input": {
+		"type": "audio",
+		"audioFile": "../fixtures/audio/e5-flute.mp4",
+		"scoreFile": "../fixtures/scores/repeated-e5.musicxml",
+		"tempoBpm": 120,
+		"intervalMs": 100
+	},
+	"expected": {
+		"positions": [0, 1000, 2000, 3000],
+		"audioTimes": [84, 3317, 6581, 9791],
+		"finalCursorTimestampMs": 3000
+	}
+}

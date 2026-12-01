@@ -1,4 +1,4 @@
-import { getAudioNoteRows } from "./test-runner.js";
+import { getAudioNoteRows, getCursorRows } from "./test-runner.js";
 
 const results = new Map();
 
@@ -164,6 +164,23 @@ function createResultElement(result) {
 		details.append(summary, createAudioNotesTable(rows));
 	}
 
+	else if (result.type === "score-tracking" && Array.isArray(result.actual?.cursor)) {
+		const rows = getCursorRows(result.actual, result.expected);
+		const checksTime = Array.isArray(result.expected.audioTimes);
+
+		const summary = document.createElement("p");
+		summary.textContent = `${rows.filter(row => row.passed).length}/${result.expected.positions.length} cursor positions correct${checksTime ? " and on time" : ""}`;
+
+		const scoreNotes = document.createElement("details");
+		const scoreSummary = document.createElement("summary");
+		scoreSummary.textContent = `Score notes (${result.actual.scoreNotes.length})`;
+		const scoreJson = document.createElement("pre");
+		scoreJson.textContent = JSON.stringify(result.actual.scoreNotes, null, 2);
+		scoreNotes.append(scoreSummary, scoreJson);
+
+		details.append(summary, createCursorTable(rows, checksTime), scoreNotes);
+	}
+
 	else if (result.actual !== null) {
 		const expected = document.createElement("pre");
 		expected.textContent = `Expected: \n${JSON.stringify(result.expected, null, 2)}`;
@@ -222,6 +239,62 @@ function createAudioNotesTable(rows) {
 
 		tbody.appendChild(tr);
 	}
+
+	table.append(thead, tbody);
+
+	return table;
+}
+
+function createCursorTable(rows, checksTime) {
+	const table = document.createElement("table");
+	table.className = "results-table";
+
+	const thead = document.createElement("thead");
+	const headerRow = document.createElement("tr");
+
+	const titles = checksTime
+		? ["#", "Expected Position", "Detected Position", "Expected Audio Time", "Audio Time", "Delay"]
+		: ["#", "Expected Position", "Detected Position", "Audio Time"];
+
+	for (const title of titles) {
+		const th = document.createElement("th");
+		th.textContent = title;
+		headerRow.appendChild(th);
+	}
+
+	thead.appendChild(headerRow);
+
+	const tbody = document.createElement("tbody");
+
+	rows.forEach((row, index) => {
+		const tr = document.createElement("tr");
+
+		const cells = [
+			{ value: String(index + 1) },
+			{ value: formatMs(row.expected) },
+			{ value: formatMs(row.detected), className: row.positionMatches ? "note-correct" : "note-wrong" },
+		];
+
+		if (checksTime)
+			cells.push({ value: formatMs(row.expectedAudioTime) });
+
+		cells.push({ value: formatMs(row.atMs) });
+
+		if (checksTime)
+			cells.push({ value: formatDeltaMs(row.delayMs), className: row.onTime ? "note-correct" : "note-wrong" });
+
+		for (const { value, className } of cells) {
+			const cell = document.createElement("td");
+			cell.textContent = value;
+
+			if (className)
+				cell.className = className;
+
+			tr.appendChild(cell);
+		}
+
+		tbody.appendChild(tr);
+	});
 
 	table.append(thead, tbody);
 

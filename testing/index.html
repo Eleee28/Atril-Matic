@@ -9,9 +9,12 @@
 		<link rel="stylesheet" href="./css/styles.css">
 
 		<script type="module" src="./js/main.js"></script>
+		<script src="https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@2.1.0/build/opensheetmusicdisplay.min.js"></script>
 	</head>
 
 	<body>
+		<div id="score-loader" hidden></div> <!-- hidden but needed to use OSMD -->
+		
 		<div class="app">
 			<header class="app-header">
 				<div>
@@ -332,7 +335,7 @@
 					</div>
 				</section>
 
-				<section class="panel logs-panel">
+				<!-- <section class="panel logs-panel">
 					<div class="panel-header">
 						<h2>Debug Logs</h2>
 
@@ -356,7 +359,7 @@
 					</div>
 
 					<pre id="debug-output" class="debug-output"></pre>
-				</section>
+				</section> -->
 			</main>
 
 			<main id="compare-view" class="app-content compare-content" role="tabpanel" hidden>
@@ -457,7 +460,7 @@
 					</div>
 				</section>
 
-				<section class="panel logs-panel">
+				<!-- <section class="panel logs-panel">
 					<div class="panel-header">
 						<h2>Debug Logs</h2>
 
@@ -481,7 +484,7 @@
 					</div>
 
 					<pre id="compare-debug-output" class="debug-output"></pre>
-				</section>
+				</section> -->
 			</main>
 		</div>
 	</body>
