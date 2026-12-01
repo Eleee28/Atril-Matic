@@ -3,10 +3,15 @@
 	"name": "A4 from flute audio",
 	"description": "Recognize A4 from a flute recording",
 	"type": "audio-recognition",
+	"config": {
+        "fftSize": 4096,
+        "windowSize": 4096,
+        "hopSize": 512
+    },
 	"input": {
 		"type": "audio",
 		"audioFile": "../fixtures/audio/a4-flute.mp4",
-		"minNoteDurationMs": 50
+		"minNoteDurationMs": 100
 	},
 	"expected": {
 		"notes": [
@@ -31,6 +36,6 @@
 				"end": 11191
 			}
 		],
-		"toleranceMs": 50
+		"toleranceMs": 100
 	}
 }

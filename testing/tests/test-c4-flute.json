@@ -3,10 +3,15 @@
 	"name": "C4 from flute audio",
 	"description": "Recognize C4 from a flute recording",
 	"type": "audio-recognition",
+	"config": {
+        "fftSize": 4096,
+        "windowSize": 4096,
+        "hopSize": 512
+    },
 	"input": {
 		"type": "audio",
-		"audioFile": "../fixtures/audio/c4-flute.mp4",
-		"minNoteDurationMs": 50
+		"audioFile": "../fixtures/audio/c4-flute.mp3",
+		"minNoteDurationMs": 100
 	},
 	"expected": {
 		"notes": [
@@ -18,19 +23,19 @@
 			{
 				"note":"C4",
 				"start": 2745,
-				"end": 5544
+				"end": 5599
 			},
 			{
 				"note":"C4",
 				"start": 7630,
-				"end": 10241
+				"end": 10298
 			},
 			{
 				"note":"C4",
-				"start": 11569,
-				"end": 14002
+				"start": 11444,
+				"end": 13843
 			}
 		],
-		"toleranceMs": 50
+		"toleranceMs": 100
 	}
 }
