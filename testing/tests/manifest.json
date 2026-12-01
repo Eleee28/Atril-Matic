@@ -3,6 +3,10 @@
 		"test1.json",
 		"test2.json",
 		"test3.json",
-		"test-all-notes.json"
+		"test-all-notes.json",
+		"test-a4-flute.json",
+		"test-c4-flute.json",
+		"test-e5-flute.json",
+		"test-c4-c5-flute.json"
 	]
 }
