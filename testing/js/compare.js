@@ -1,5 +1,5 @@
 import { initializeConfig, getConfig, validateConfig, handleConfigChange } from "./config.js";
-import { runTest, TestStatus, getAudioNoteRows } from "./test-runner.js";
+import { runTest, TestStatus, getAudioNoteRows, getCursorRows } from "./test-runner.js";
 import { METRICS, getNoteResults, computeMetrics, compareMetric, formatMetric, formatMetricDelta } from "./metrics.js";
 
 const CONFIG_INDEXES = [1, 2];
@@ -280,6 +280,10 @@ function createComparisonElement(comparison) {
 	if (audioTable)
 		details.appendChild(audioTable);
 
+	const cursorTable = createCursorComparisonTable(results1, results2);
+	if (cursorTable)
+		details.appendChild(cursorTable);
+
 	item.append(header, details);
 
 	return item;
@@ -292,6 +296,12 @@ function getRunSummary(result) {
 	if (Array.isArray(result.actual?.notes)) {
 		const passed = getAudioNoteRows(result.actual, result.expected).filter(row => row.passed).length;
 		return `, ${passed}/${result.expected.notes.length} notes recognized correctly`;
+	}
+
+	if (Array.isArray(result.actual?.cursor)) {
+		const passed = getCursorRows(result.actual, result.expected).filter(row => row.passed).length;
+		const onTime = Array.isArray(result.expected.audioTimes) ? " and on time" : "";
+		return `, ${passed}/${result.expected.positions.length} cursor positions correct${onTime}`;
 	}
 
 	return "";
@@ -344,6 +354,71 @@ function createAudioNotesTable(result1, result2) {
 			createCell(row2?.detected?.note ?? "-", row2 ? getRowClass(row2) : ""),
 			createCell(formatRange(row2?.detected)),
 		);
+
+		tbody.appendChild(row);
+	}
+
+	const wrapper = document.createElement("div");
+	wrapper.className = "table-scroll";
+	wrapper.appendChild(table);
+
+	return wrapper;
+}
+
+function getFinishedCursorRows(result) {
+	if (!isFinished(result) || !Array.isArray(result.actual?.cursor))
+		return [];
+	return getCursorRows(result.actual, result.expected);
+}
+
+function formatPosition(value) {
+	return Number.isFinite(value) ? `${value} ms` : "-";
+}
+
+function formatDelay(value) {
+	if (!Number.isFinite(value))
+		return "-";
+	return `${value > 0 ? "+" : ""}${value} ms`;
+}
+
+function createCursorComparisonTable(result1, result2) {
+	const rows1 = getFinishedCursorRows(result1);
+	const rows2 = getFinishedCursorRows(result2);
+	const length = Math.max(rows1.length, rows2.length);
+
+	if (length === 0)
+		return null;
+
+	const checksTime = (rows1[0] ?? rows2[0])?.expectedAudioTime !== null;
+
+	const { table, tbody } = createTable(checksTime
+		? ["#", "Expected", "Expected At", "C1 Position", "C1 At", "C1 Delay", "C2 Position", "C2 At", "C2 Delay"]
+		: ["#", "Expected", "C1 Position", "C1 At", "C2 Position", "C2 At"]);
+
+	for (let i = 0; i < length; i++) {
+		const row1 = rows1[i];
+		const row2 = rows2[i];
+
+		const row = document.createElement("tr");
+
+		row.append(
+			createCell(String(i + 1)),
+			createCell(formatPosition(row1?.expected ?? row2?.expected)),
+		);
+
+		if (checksTime)
+			row.appendChild(createCell(formatPosition(row1?.expectedAudioTime ?? row2?.expectedAudioTime)));
+
+		for (const item of [row1, row2]) {
+			row.append(
+				createCell(formatPosition(item?.detected), item ? (item.positionMatches ? "note-correct" : "note-wrong") : ""),
+				createCell(formatPosition(formatPosition(item?.atMs))),
+			);
+			
+			if (checksTime)
+				row.appendChild(createCell(formatDelay(item?.delayMs), item ? (item.onTime ? "note-correct" : "note-wrong") : ""));
+
+		}
 
 		tbody.appendChild(row);
 	}

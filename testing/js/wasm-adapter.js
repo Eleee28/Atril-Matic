@@ -1,8 +1,11 @@
 import init, { AudioProcessor } from "../wasm/audio_processor.js";
 import { generateSineWave } from "./audio-generator.js";
 import { getMedian } from "./metrics.js";
+import { loadScoreNotes } from "./score-loader.js";
 
 const DEFAULT_MIN_NOTE_DURATION_MS = 50;
+const DEFAULT_INTERVAL_MS = 100;
+const DEFAULT_TEMPO_BPM = 120;
 
 let wasmInitialized = false;
 
@@ -283,7 +286,55 @@ function mergeConsecutiveNotes(notes) {
 }
 
 async function executeScoreTrackingTest(test, config) {
-	throw new Error("Score tracking WASM adapter is not implemented yet.");
+	// throw new Error("Score tracking WASM adapter is not implemented yet.");
+	const tempoBpm = test.input.tempoBpm ?? DEFAULT_TEMPO_BPM;
+	const intervalMs = test.input.intervalMs ?? DEFAULT_INTERVAL_MS;
+
+	const [{ samples }, scoreNotes] = await Promise.all([
+			loadAudioSamples(test.input.audioFile, config.sampleRate),
+			loadScoreNotes(test.input.scoreFile, tempoBpm),
+	]);
+
+	const step = Math.round(intervalMs * config.sampleRate / 1000);
+	const windows = splitIntoWindows(samples, config.fftSize, step);
+
+	if (windows.length === 0)
+		throw new Error(`Audio file of ${samples.length} samples is shorter than fftSize ${config.fftSize}.`);
+
+	const processor = createProcessor(config);
+
+	try {
+		try {
+			processor.add_track_json(JSON.stringify(scoreNotes));
+		} catch (error) {
+			throw new Error(`Invalid score notes: ${error?.message ?? error}`);
+		}
+
+		const cursor = [];
+
+		windows.forEach((window, index) => {
+			const timestampMs = processor.cursor_location_from_mic_input(window);
+			if (timestampMs === undefined || timestampMs === null)
+				return;
+
+			if (cursor.at(-1)?.timestampMs === timestampMs)
+				return;
+
+			cursor.push({
+				atMs: Math.round((index * step + config.fftSize) / config.sampleRate * 1000),
+				timestampMs,
+			});
+		});
+
+		return {
+			scoreNotes,
+			cursor,
+			positions: cursor.map(item => item.timestampMs),
+			finalCursorTimestampMs: cursor.at(-1)?.timestampMs ?? null,
+		};
+	} finally {
+		processor.free();
+	}
 }
 
 function validateSupportedConfig(config) {

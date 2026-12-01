@@ -1,6 +1,8 @@
 import { executeTest } from "./wasm-adapter.js";
 
 const DEFAULT_TOLERANCE_MS = 50;
+const DEFAULT_MAX_DELAY_MS = 300;
+const EARLY_TOLERANCE_MS = 50;
 
 export const TestStatus = Object.freeze({
 	PENDING: "pending",
@@ -84,24 +86,6 @@ function compareResults(test, actual) {
 	}
 }
 
-// function compareNotes(actual, expected, toleranceMs) {
-// 	if (!Array.isArray(actual) || !Array.isArray(expected))
-// 		return false;
-
-// 	if (actual.length !== expected.length)
-// 		return false;
-
-// 	return expected.every((note, index) => {
-// 		const detected = actual[index];
-
-// 		return (
-// 			detected.note === note.note &&
-// 			Math.abs(detected.start - note.start) <= toleranceMs &&
-// 			Math.abs(detected.end - note.end) <= toleranceMs
-// 		);
-// 	});
-// }
-
 export function getAudioNoteRows(actual, expected) {
 	const detectedNotes = Array.isArray(actual?.notes) ? actual.notes : [];
 	const expectedNotes = Array.isArray(expected?.notes) ? expected.notes : [];
@@ -129,13 +113,48 @@ export function getAudioNoteRows(actual, expected) {
 	});
 }
 
+export function getCursorRows(actual, expected) {
+	const detected = Array.isArray(actual?.cursor) ? actual.cursor : [];
+	const positions = Array.isArray(expected?.positions) ? expected.positions : [];
+	const audioTimes = Array.isArray(expected?.audioTimes) ? expected.audioTimes : [];
+	const maxDelayMs = expected?.maxDelayMs ?? DEFAULT_MAX_DELAY_MS;
+	const length = Math.max(detected.length, positions.length);
+
+	return Array.from({ length }, (_, index) => {
+		const expectedPosition = positions[index] ?? null;
+		const step = detected[index] ?? null;
+		const expectedAudioTime = audioTimes?.[index] ?? null;
+
+		const delayMs = expectedAudioTime !== null && step !== null ? step.atMs - expectedAudioTime : null;
+
+		const positionMatches = expectedPosition !== null && step?.timestampMs === expectedPosition;
+		const onTime = expectedAudioTime === null || (
+			delayMs !== null && delayMs >= -EARLY_TOLERANCE_MS && delayMs <= maxDelayMs
+		);
+
+		return {
+			expected: expectedPosition,
+			detected: step?.timestampMs ?? null,
+			atMs: step?.atMs ?? null,
+			expectedAudioTime,
+			delayMs,
+			positionMatches,
+			onTime,
+			passed: positionMatches && onTime,
+		};
+	});
+}
+
 function compareCursor(actual, expected) {
-	if (!Number.isFinite(actual.finalCursorTimestampMs))
+	const rows = getCursorRows(actual, expected);
+	if (rows.length === 0 || !rows.every(row => row.passed))
 		return false;
+
+	if (expected.finalCursorTimestampMs === undefined)
+		return true;
 
 	const tolerance = expected.toleranceMs ?? 0;
 
-	return Math.abs(
-		actual.finalCursorTimestampMs - expected.finalCursorTimestampMs
-	) <= tolerance;
+	return Number.isFinite(actual.finalCursorTimestampMs) && 
+		Math.abs(actual.finalCursorTimestampMs - expected.finalCursorTimestampMs) <= tolerance;
 }
