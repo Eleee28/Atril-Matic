@@ -1,5 +1,5 @@
 import { initializeConfig, getConfig, validateConfig } from "./config.js";
-import { loadPredefinedTests, loadTestFromFile } from "./test-loader.js";
+import { loadPredefinedTests } from "./test-loader.js";
 import { runTest, runAllTests } from "./test-runner.js";
 import { updateResult, clearResults } from "./results.js";
 import { initializeCompare, runCompareTest, runCompareAll } from "./compare.js";
@@ -17,16 +17,6 @@ async function initializeApp() {
 	document.getElementById("compare-run-all-button").addEventListener("click", () => {
 		runExclusive(() => runCompareAll(tests));
 	});
-
-	for (const prefix of ["", "compare-"]) {
-		const fileInput = document.getElementById(`${prefix}test-file-input`);
-
-		document.getElementById(`${prefix}load-test-button`).addEventListener("click", () => {
-			fileInput.click();
-		});
-
-		fileInput.addEventListener("change", handleTestFile);
-	}
 
 	document.getElementById("clear-results-button").addEventListener("click", clearResults);
 
@@ -208,32 +198,6 @@ function setRunningState(running) {
 			button.disabled = running;
 		}
 	);
-}
-
-async function handleTestFile(event) {
-	const file = event.target.files[0];
-
-	if (!file)
-		return;
-
-	try {
-		const test = await loadTestFromFile(file);
-
-		const existingIndex = tests.findIndex(
-			(item) => item.id === test.id
-		);
-
-		if (existingIndex >= 0)
-			tests[existingIndex] = test;
-		else
-			tests.push(test);
-
-		renderTests();
-	} catch (error) {
-		alert(`Failed to load test: ${error.message}`);
-	} finally {
-		event.target.value = "";
-	}
 }
 
 document.addEventListener("DOMContentLoaded", initializeApp);

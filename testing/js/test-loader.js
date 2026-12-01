@@ -115,10 +115,3 @@ export async function loadPredefinedTests() {
 
 	return tests;
 }
-
-export async function loadTestFromFile(file) {
-	const content = await file.text();
-	const test = JSON.parse(content);
-
-	return validateTest(test);
-}
