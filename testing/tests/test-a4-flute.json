@@ -1,0 +1,41 @@
+{
+	"id": "test-flute-a4",
+	"name": "A4 from flute audio",
+	"description": "Recognize A4 from a flute recording",
+	"type": "audio-recognition",
+	"config": {
+        "fftSize": 4096,
+        "windowSize": 4096,
+        "hopSize": 512
+    },
+	"input": {
+		"type": "audio",
+		"audioFile": "../fixtures/audio/a4-flute.mp4",
+		"minNoteDurationMs": 100
+	},
+	"expected": {
+		"notes": [
+			{
+				"note":"A4",
+				"start": 0,
+				"end": 1632
+			},
+			{
+				"note":"A4",
+				"start": 2570,
+				"end": 5068
+			},
+			{
+				"note":"A4",
+				"start": 5776,
+				"end": 8159
+			},
+			{
+				"note":"A4",
+				"start": 8823,
+				"end": 11191
+			}
+		],
+		"toleranceMs": 100
+	}
+}

@@ -1,5 +1,5 @@
 import { initializeConfig, getConfig, validateConfig, handleConfigChange } from "./config.js";
-import { runTest, TestStatus } from "./test-runner.js";
+import { runTest, TestStatus, getAudioNoteRows } from "./test-runner.js";
 import { METRICS, getNoteResults, computeMetrics, compareMetric, formatMetric, formatMetricDelta } from "./metrics.js";
 
 const CONFIG_INDEXES = [1, 2];
@@ -254,10 +254,7 @@ function createComparisonElement(comparison) {
 			continue;
 
 		const line = document.createElement("p");
-		const summary = result.actual?.total !== undefined
-			? `, ${result.actual.passed}/${result.actual.total} notes recognized correctly`
-			: "";
-		line.textContent = `Config ${index}: ${result.durationMs.toFixed(1)} ms${summary}`;
+		line.textContent = `Config ${index}: ${result.durationMs.toFixed(1)} ms${getRunSummary(result)}`;
 		details.appendChild(line);
 
 		if (result.error) {
@@ -279,9 +276,83 @@ function createComparisonElement(comparison) {
 	if (metrics1 && metrics2)
 		details.appendChild(createDifferencesElement(getNoteResults(results1), getNoteResults(results2)));
 
+	const audioTable = createAudioNotesTable(results1, results2);
+	if (audioTable)
+		details.appendChild(audioTable);
+
 	item.append(header, details);
 
 	return item;
+}
+
+function getRunSummary(result) {
+	if (result.actual?.total !== undefined) 
+		return `, ${result.actual.passed}/${result.actual.total} notes recognized correctly`;
+
+	if (Array.isArray(result.actual?.notes)) {
+		const passed = getAudioNoteRows(result.actual, result.expected).filter(row => row.passed).length;
+		return `, ${passed}/${result.expected.notes.length} notes recognized correctly`;
+	}
+
+	return "";
+}
+
+function getFinishedAudioRows(result) {
+	if (!isFinished(result) || !Array.isArray(result.actual?.notes))
+		return [];
+
+	return getAudioNoteRows(result.actual, result.expected);
+}
+
+function formatRange(note) {
+	return note ? `${note.start} - ${note.end} ms` : "-";
+}
+
+function getRowClass(row) {
+	return row?.passed ? "note-correct" : "note-wrong";
+}
+
+function createAudioNotesTable(result1, result2) {
+	const rows1 = getFinishedAudioRows(result1);
+	const rows2 = getFinishedAudioRows(result2);
+	const length = Math.max(rows1.length, rows2.length);
+
+	if (length === 0)
+		return null;
+
+	const { table, tbody} = createTable([
+		"Expected Note",
+		"Expected Time",
+		"C1 Detected",
+		"C1 Time",
+		"C2 Detected",
+		"C2 Time",
+	]);
+
+	for (let i = 0; i < length; i++) {
+		const row1 = rows1[i];
+		const row2 = rows2[i];
+		const expected = row1?.expected ?? row2.expected ?? null;
+
+		const row = document.createElement("tr");
+
+		row.append(
+			createCell(expected?.note ?? "-"),
+			createCell(formatRange(expected)),
+			createCell(row1?.detected?.note ?? "-", row1 ? getRowClass(row1) : ""),
+			createCell(formatRange(row1?.detected)),
+			createCell(row2?.detected?.note ?? "-", row2 ? getRowClass(row2) : ""),
+			createCell(formatRange(row2?.detected)),
+		);
+
+		tbody.appendChild(row);
+	}
+
+	const wrapper = document.createElement("div");
+	wrapper.className = "table-scroll";
+	wrapper.appendChild(table);
+
+	return wrapper;
 }
 
 function createTable(titles) {

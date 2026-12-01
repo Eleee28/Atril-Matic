@@ -1,0 +1,41 @@
+{
+	"id": "test-flute-e5",
+	"name": "E5 from flute audio",
+	"description": "Recognize E5 from a flute recording",
+	"type": "audio-recognition",
+	"config": {
+        "fftSize": 4096,
+        "windowSize": 4096,
+        "hopSize": 512
+    },
+	"input": {
+		"type": "audio",
+		"audioFile": "../fixtures/audio/e5-flute.mp4",
+		"minNoteDurationMs": 100
+	},
+	"expected": {
+		"notes": [
+			{
+				"note":"E5",
+				"start": 84,
+				"end": 1605
+			},
+			{
+				"note":"E5",
+				"start": 3317,
+				"end": 4869
+			},
+			{
+				"note":"E5",
+				"start": 6581,
+				"end": 8255
+			},
+			{
+				"note":"E5",
+				"start": 9791,
+				"end": 11610
+			}
+		],
+		"toleranceMs": 100
+	}
+}

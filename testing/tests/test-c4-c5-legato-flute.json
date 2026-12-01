@@ -1,0 +1,61 @@
+{
+	"id": "test-flute-c4-c5-legato",
+	"name": "C4-C5 legato from flute audio",
+	"description": "Recognize C4 to C5 legato from a flute recording",
+	"type": "audio-recognition",
+	"config": {
+        "fftSize": 4096,
+        "windowSize": 4096,
+        "hopSize": 512
+    },
+	"input": {
+		"type": "audio",
+		"audioFile": "../fixtures/audio/c4-c5-legato-flute.mp4",
+		"minNoteDurationMs": 100
+	},
+	"expected": {
+		"notes": [
+			{
+				"note":"C4",
+				"start": 0,
+				"end": 864
+			},
+			{
+				"note":"D4",
+				"start": 872,
+				"end": 2694
+			},
+			{
+				"note":"E4",
+				"start": 2729,
+				"end": 4559
+			},
+			{
+				"note":"F4",
+				"start": 4585,
+				"end": 5924
+			},
+			{
+				"note":"G4",
+				"start": 6528,
+				"end": 8350
+			},
+			{
+				"note":"A4",
+				"start": 8385,
+				"end": 9844
+			},
+			{
+				"note":"A#4",
+				"start": 10319,
+				"end": 12253
+			},
+			{
+				"note":"C5",
+				"start": 12288,
+				"end": 13730
+			}
+		],
+		"toleranceMs": 100
+	}
+}

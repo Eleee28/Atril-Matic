@@ -3,6 +3,26 @@
 	"name": "Test 2 - C4 Recognition",
 	"description": "Detect C4 from a 261.63 Hz sine wave",
 	"type": "pitch-detection",
+	"config": {
+        "sampleRate": 48000,
+        "fftSize": 4096,
+        "windowSize": 4096,
+        "hopSize": 512,
+        "windowFunction": "hann",
+        "pitchAlgorithm": {
+            "type": "fft-peak",
+            "magnitudeThreshold": 10
+        },
+        "minFrequency": 15,
+        "maxFrequency": 20000,
+        "maxHarmonicDivisor": 4,
+        "subharmonicThreshold": 0.5,
+        "queryCapacity": 20,
+        "acceptThreshold": 1.5,
+        "trackThreshold": 0.9,
+        "slack": 2,
+        "recoverAfter": 2
+    },
 	"input": {
 		"type": "sine",
 		"frequencies":[
