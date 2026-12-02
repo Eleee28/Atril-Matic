@@ -7,7 +7,7 @@ let isListening = false;
 let timerId = null;
 
 // Constants
-const FFT_SIZE = 2048;
+const FFT_SIZE = 32768;
 
 // Other option, use AudioWorklet or ScriptProcessor to send blocks of audio of fixed size to BE
 // instead of reading AnalyserNode, better if the API expects continuous audio samples
