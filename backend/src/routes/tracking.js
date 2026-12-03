@@ -35,11 +35,11 @@ trackingRouter.post("/listened-audio", (req, res) => {
 		return res.status(400).json({ error: "Every sample must be an integer between 0 and 255" });
 	}
 
-	const cursors = fftService.processAudio(samples);
+	const result = fftService.processAudio(samples);
 
-	console.log("cursors:", cursors);
+	console.log("tracking result:", result);
 
-	return res.status(200).json({ cursors });
+	return res.status(200).json(result);
 });
 
 function validateNotes(notes) {

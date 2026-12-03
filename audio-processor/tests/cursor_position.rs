@@ -77,6 +77,78 @@ fn the_cursor_stays_put_when_the_same_note_is_held() {
 }
 
 #[test]
+fn an_octave_error_still_locks_and_advances_the_cursor() {
+    let mut processor = AudioProcessor::new(SAMPLE_RATE, FFT_SIZE);
+    processor.add_track(vec![
+        sheet(note(NoteValue::B, 4), 0, 1000),
+        sheet(note(NoteValue::B, 4), 1000, 2000),
+    ]);
+
+    // B5 is the second harmonic of the B4 in the score, a common octave error
+    // from the FFT peak picker.
+    let b5 = sine_bytes(bin_frequency(674), 0.7, FFT_SIZE);
+    let silence = vec![128u8; FFT_SIZE];
+
+    assert_eq!(processor.cursor_location_from_mic_input(&b5), Some(0));
+
+    for _ in 0..3 {
+        assert_eq!(
+            processor.cursor_location_from_mic_input(&b5),
+            Some(0),
+            "an octave error must keep the cursor on the sounding window"
+        );
+    }
+
+    assert_eq!(processor.cursor_location_from_mic_input(&silence), None);
+    assert_eq!(
+        processor.cursor_location_from_mic_input(&b5),
+        Some(1000),
+        "a repeated note must advance even when detected an octave high"
+    );
+}
+
+#[test]
+fn a_low_subharmonic_does_not_revert_the_cursor() {
+    let mut processor = AudioProcessor::new(SAMPLE_RATE, FFT_SIZE);
+    processor.add_track(vec![
+        sheet(note(NoteValue::B, 4), 0, 250),
+        sheet(note(NoteValue::B, 4), 250, 500),
+        sheet(note(NoteValue::B, 4), 500, 750),
+        sheet(note(NoteValue::B, 4), 750, 1000),
+    ]);
+
+    let b5 = sine_bytes(bin_frequency(674), 0.7, FFT_SIZE);
+    let b1 = sine_bytes(bin_frequency(42), 0.7, FFT_SIZE);
+    let silence = vec![128u8; FFT_SIZE];
+
+    assert_eq!(processor.cursor_location_from_mic_input(&b5), Some(0));
+    assert_eq!(processor.cursor_location_from_mic_input(&silence), None);
+    assert_eq!(
+        processor.cursor_location_from_mic_input(&b5),
+        Some(250),
+        "the re-struck note should advance the cursor"
+    );
+
+    // B1 is three octaves below the B4 in the score. It must not be mistaken
+    // for the score note, and it must never drag the cursor back to the start.
+    for _ in 0..6 {
+        let position = processor.cursor_location_from_mic_input(&b1);
+        assert!(
+            position.is_none() || position == Some(250),
+            "a B1 subharmonic must not move the cursor, got {:?}",
+            position
+        );
+    }
+
+    let resumed = processor.cursor_location_from_mic_input(&b5);
+    assert!(
+        resumed.map_or(false, |ms| ms >= 250),
+        "re-acquisition after noise must not rewind the cursor, got {:?}",
+        resumed
+    );
+}
+
+#[test]
 fn the_cursor_does_not_move_on_a_note_that_is_not_in_the_track() {
     // D5 (bin 401) appears nowhere in the reference track.
     let mut processor = AudioProcessor::new(SAMPLE_RATE, FFT_SIZE);

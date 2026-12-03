@@ -18,6 +18,7 @@ pub struct NoteTrack {
     processed_track: Vec<(NoteWindow, NoteTimeStamp)>,
     query: VecDeque<NoteWindow>, // rolling query window
     last_position: Option<usize>,
+    min_position: usize, // earliest window recovery may re-acquire; never moves backwards
     query_head: usize, // first query slice not yet consumed by tracking
     frozen_count: u32, // consecutive tracking rejections
     break_in_between_notes: bool,
@@ -31,6 +32,7 @@ impl NoteTrack {
             processed_track: Vec::new(),
             query: VecDeque::new(),
             last_position: None,
+            min_position: 0,
             query_head: 0,
             frozen_count: 0,
             break_in_between_notes: false,
@@ -47,6 +49,7 @@ impl NoteTrack {
         self.query_head = 0;
         self.frozen_count = 0;
         self.last_position = None;
+        self.min_position = 0;
         self.break_in_between_notes = false;
         let mut windows = Vec::<(NoteWindow, NoteTimeStamp)>::new();
         let mut break_points = HashSet::new();
@@ -139,9 +142,24 @@ impl NoteTrack {
 
         let position = match self.last_position {
             None => {
-                let calc_pos = Self::dtw(self, &self.query, &self.processed_track)?;
-                self.query_head = self.query.len();
-                calc_pos
+                // Re-acquisition must never search behind the furthest window
+                // already reached, otherwise noise after a rest drags the
+                // cursor back to the start of the score.
+                let first = self.min_position.min(self.processed_track.len() - 1);
+                match Self::dtw(self, &self.query, &self.processed_track[first..]) {
+                    Some(position) => {
+                        self.query_head = self.query.len();
+                        self.frozen_count = 0;
+                        position + first
+                    }
+                    None => {
+                        // No window matches the buffered query. Drop the stale
+                        // notes so the next real note can acquire cleanly.
+                        self.query.clear();
+                        self.query_head = 0;
+                        return None;
+                    }
+                }
             }
             Some(position) => {
                 let tail: Vec<NoteWindow> =
@@ -165,14 +183,14 @@ impl NoteTrack {
                             &tail_window.notes,
                         )
                     {
+                        let matched = position + offset_index;
+                        let start_time_ms = self.processed_track[matched].1.start_time_ms;
+                        self.last_position = Some(matched);
+                        self.min_position = self.min_position.max(matched);
                         self.query_head = self.query.len();
                         self.frozen_count = 0;
                         self.break_in_between_notes = false;
-                        return Some(
-                            self.processed_track[position + offset_index]
-                                .1
-                                .start_time_ms,
-                        );
+                        return Some(start_time_ms);
                     }
 
                     // The player moved on: walk forward to the next window that
@@ -193,11 +211,14 @@ impl NoteTrack {
                         }
                         None => {
                             // The note is not ahead of the cursor: freeze here and
-                            // only re-readjust from scratch once the player has
-                            // been rejected too many times in a row.
+                            // only re-readjust once the player has been rejected
+                            // too many times in a row. `min_position` keeps that
+                            // re-adjustment from moving back down the score.
                             self.frozen_count += 1;
                             if self.frozen_count > self.config.recover_after {
                                 self.last_position = None;
+                                self.query.clear();
+                                self.query_head = 0;
                             }
                             return None;
                         }
@@ -206,12 +227,14 @@ impl NoteTrack {
 
                 self.query_head = self.query.len();
                 if position + offset_index >= len {
+                    self.min_position = self.min_position.max(len - 1);
                     return Some(self.processed_track[position].1.end_time_ms);
                 }
                 position + offset_index
             }
         };
         self.last_position = Some(position);
+        self.min_position = self.min_position.max(position);
         Some(self.processed_track[position].1.start_time_ms)
     }
 }
@@ -221,5 +244,8 @@ impl NoteTrack {
 /// of that window's notes, so chord windows are reachable from single-note
 /// input.
 fn window_matches(reference: &[Note], played: &[Note]) -> bool {
-    !played.is_empty() && played.iter().all(|p| reference.contains(p))
+    !played.is_empty()
+        && played
+            .iter()
+            .all(|p| reference.iter().any(|r| crate::utils::notes_match(r, p)))
 }

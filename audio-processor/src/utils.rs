@@ -103,14 +103,31 @@ pub(crate) fn note_to_midi(n: &Note) -> Option<i32> {
     n.note_value.map(|v| 12 * (n.octave + 1) + v as i32)
 }
 
+pub(crate) fn notes_match(a: &Note, b: &Note) -> bool {
+    match (a.note_value, b.note_value) {
+        (Some(av), Some(bv)) => av == bv && (a.octave - b.octave).abs() <= 1,
+        (None, None) => a.octave == b.octave,
+        _ => false,
+    }
+}
+
+fn note_distance(a: &Note, b: &Note) -> f64 {
+    match (note_to_midi(a), note_to_midi(b)) {
+        (Some(qm), Some(rm)) => {
+            let semitones = (qm - rm).abs();
+            let pitch_class = semitones % 12;
+            let class_distance = pitch_class.min(12 - pitch_class) as f64;
+            class_distance + (semitones / 12) as f64
+        }
+        _ => f64::INFINITY, // None-valued note counts as silence
+    }
+}
+
 pub(crate) fn dtw_cost(q: &[Note], r: &[Note]) -> f64 {
     let pairs = q.iter().flat_map(|x| r.iter().map(move |y| (x, y)));
     let mut best_pairs = pairs
         .map(|(note_a, note_b)| {
-            return match (note_to_midi(note_a), note_to_midi(note_b)) {
-                (Some(qm), Some(rm)) => ((qm - rm).abs() as f64, note_a, note_b),
-                _ => (f64::INFINITY, note_a, note_b), // None-valued note counts as silence
-            };
+            return (note_distance(note_a, note_b), note_a, note_b);
         })
         .collect::<Vec<(f64, &Note, &Note)>>();
     best_pairs.sort_by(|a, b| a.0.total_cmp(&b.0));

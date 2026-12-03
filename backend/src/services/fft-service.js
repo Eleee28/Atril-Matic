@@ -23,23 +23,30 @@ class FftService {
 	processAudio(samples) {
 		if (this.audioProcessor === null) {
 			console.log("No track set - call POST /api/notes before /listened-audio");
-			return [];
+			return { cursors: [], note: null, frequency: 0, magnitude: 0 };
 		}
 
 		const audioData = Uint8Array.from(samples);
 
 		const cursorTimestamp = this.audioProcessor.cursor_location_from_mic_input(audioData);
+		const detection = JSON.parse(this.audioProcessor.detect_pitch_details(audioData));
 		console.log("cursorTimestamp fft service: ", cursorTimestamp);
-		if (cursorTimestamp === undefined || cursorTimestamp === null) {
-			return [];
-		}
 
-		return [
-			{
-				timestampMs: cursorTimestamp,
-				confidence: 1
-			}
-		];
+		const cursors = cursorTimestamp === undefined || cursorTimestamp === null
+			? []
+			: [
+				{
+					timestampMs: cursorTimestamp,
+					confidence: 1
+				}
+			];
+
+		return {
+			cursors,
+			note: detection.note ?? null,
+			frequency: detection.frequency ?? 0,
+			magnitude: detection.magnitude ?? 0
+		};
 	}
 }
 

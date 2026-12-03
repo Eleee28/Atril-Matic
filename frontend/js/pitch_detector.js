@@ -17,14 +17,32 @@ async function setupAudioContext() {
 	audioContext = new (window.AudioContext || window.webkitAudioContext)();
 	analyser = audioContext.createAnalyser();
 	analyser.fftSize = FFT_SIZE;
+	analyser.smoothingTimeConstant = 0;
 
 	try {
-		const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+		const stream = await navigator.mediaDevices.getUserMedia({
+			audio: {
+				echoCancellation: false,
+				noiseSuppression: false,
+				autoGainControl: false
+			}
+		});
 		const source = audioContext.createMediaStreamSource(stream);
 		source.connect(analyser);
+
+		// Keep the analyser in the rendering graph without playing the mic
+		// back through the speakers.
+		const silentGain = audioContext.createGain();
+		silentGain.gain.value = 0;
+		analyser.connect(silentGain);
+		silentGain.connect(audioContext.destination);
+
 		return true;
 	} catch (err) {
 		console.error('Error accessing microphone:', err);
+		await audioContext.close().catch(() => {});
+		audioContext = null;
+		analyser = null;
 		return false;
 	}
 }
@@ -45,14 +63,14 @@ async function detectPitch() {
 		}
 
 		// Update UI
-		if (result && result.note && result.note !== "None") {
+		if (result && result.note) {
 			document.getElementById("pitch-note").textContent = result.note;
 			document.getElementById("pitch-freq").textContent = `${result.frequency.toFixed(1)} Hz`;
-			document.getElementById("pitch-confidence").textContent = `Confidence: ${(result.confidence * 100).toFixed(0)}%`;
+			document.getElementById("pitch-confidence").textContent = `Magnitude: ${result.magnitude.toFixed(1)}`;
 		} else {
 			document.getElementById("pitch-note").textContent = "-";
 			document.getElementById("pitch-freq").textContent = "0 Hz";
-			document.getElementById("pitch-confidence").textContent = "0 %";
+			document.getElementById("pitch-confidence").textContent = "Magnitude: 0";
 		}
 	} catch (err) {
 		console.error("Error sending audio: ", err);
@@ -90,8 +108,8 @@ async function toggleListening() {
 		stopDetection();
 
 		document.getElementById("pitch-note").textContent = "-";
-			document.getElementById("pitch-freq").textContent = "0 Hz";
-			document.getElementById("pitch-confidence").textContent = "0 %";
+		document.getElementById("pitch-freq").textContent = "0 Hz";
+		document.getElementById("pitch-confidence").textContent = "Magnitude: 0";
 	}
 }
 

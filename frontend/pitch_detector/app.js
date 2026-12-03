@@ -13,17 +13,36 @@ import init, { AudioProcessor } from '../wasm/audio_processor.js';
             await init();
 
             audioContext = new (window.AudioContext || window.webkitAudioContext)();
-            detector = AudioProcessor.new(audioContext.sampleRate, FFT_SIZE);
+            detector = new AudioProcessor(audioContext.sampleRate, FFT_SIZE);
             analyser = audioContext.createAnalyser();
             analyser.fftSize = FFT_SIZE;
+            analyser.smoothingTimeConstant = 0;
 
             try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: false,
+                        noiseSuppression: false,
+                        autoGainControl: false
+                    }
+                });
                 const source = audioContext.createMediaStreamSource(stream);
                 source.connect(analyser);
+
+                // Keep the analyser in the rendering graph without playing the mic
+                // back through the speakers.
+                const silentGain = audioContext.createGain();
+                silentGain.gain.value = 0;
+                analyser.connect(silentGain);
+                silentGain.connect(audioContext.destination);
+
                 return true;
             } catch (err) {
                 console.error('Error accessing microphone:', err);
+                await audioContext.close().catch(() => {});
+                audioContext = null;
+                analyser = null;
+                detector = null;
                 return false;
             }
         }
@@ -31,25 +50,28 @@ import init, { AudioProcessor } from '../wasm/audio_processor.js';
         function detectPitch() {
             if (!isListening || !analyser || !detector) return;
 
-            const dataArray = new Uint8Array(analyser.fftSize);
-            analyser.getByteTimeDomainData(dataArray);
+            try {
+                const dataArray = new Uint8Array(analyser.fftSize);
+                analyser.getByteTimeDomainData(dataArray);
 
-            // Detect pitch
-            const result = JSON.parse(detector.detect_pitch(dataArray));
+                const result = JSON.parse(detector.detect_pitch_details(dataArray));
 
-            // Update UI
-            if (result && result.note && result.note !== "None") {
-                document.getElementById('note').textContent = result.note;
-                document.getElementById('frequency').textContent = `${result.frequency.toFixed(1)} Hz`;
-                document.getElementById('confidence').textContent = `Confidence: ${(result.confidence * 100).toFixed(0)}%`;
-            } else {
-                document.getElementById('note').textContent = '🎤';
-                document.getElementById('frequency').textContent = 'Listening...';
-                document.getElementById('confidence').textContent = 'Confidence: 0%';
+                if (result && result.note) {
+                    document.getElementById('note').textContent = result.note;
+                    document.getElementById('frequency').textContent = `${result.frequency.toFixed(1)} Hz`;
+                    document.getElementById('confidence').textContent = `Magnitude: ${result.magnitude.toFixed(1)}`;
+                } else {
+                    document.getElementById('note').textContent = '🎤';
+                    document.getElementById('frequency').textContent = 'Listening...';
+                    document.getElementById('confidence').textContent = 'Magnitude: 0';
+                }
+            } catch (err) {
+                console.error('Pitch detection error:', err);
             }
 
-            // Continue detection loop
-            animationId = requestAnimationFrame(detectPitch);
+            if (isListening) {
+                animationId = requestAnimationFrame(detectPitch);
+            }
         }
 
         async function toggleListening() {
@@ -87,7 +109,7 @@ import init, { AudioProcessor } from '../wasm/audio_processor.js';
 
                 document.getElementById('note').textContent = '-';
                 document.getElementById('frequency').textContent = '0 Hz';
-                document.getElementById('confidence').textContent = 'Confidence: 0%';
+                document.getElementById('confidence').textContent = 'Magnitude: 0';
             }
         }
 
