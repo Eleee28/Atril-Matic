@@ -68,7 +68,33 @@ export function validateTest(test) {
 
 	if (test.type === "score-tracking") {
 		if (typeof test.input.audioFile !== "string") 
-			throw new Error("Audio tests must define an audioFile.");
+			throw new Error("Score tracking tests must define an audioFile.");
+
+		if (test.input.type !== "audio") 
+			throw new Error("Score tracking input type must be audio.");
+
+		if (typeof test.input.scoreFile !== "string") 
+			throw new Error("Score tracking tests must define an scoreFile.");
+
+		const positions = test.expected.positions;
+		if (!Array.isArray(positions) || positions.length === 0 || 
+				positions.some(position => !Number.isFinite(position) || position < 0))
+			throw new Error("Expected positions must be a non-empty array of cursor timestamps in ms.");
+
+		const audioTimes = test.expected.audioTimes;
+		if (audioTimes !== undefined) {
+			if (!Array.isArray(audioTimes) || audioTimes.length !== positions.length)
+				throw new Error("Expected audioTimes must have the same length as positions.");
+
+			if (audioTimes.some((time, index) =>
+				!Number.isFinite(time) || time < 0 || (index > 0 && time < audioTimes[index - 1])
+			))
+				throw new Error("Expected audioTimes must be non-negative and in increasing order.");
+		}
+
+		const maxDelayMs = test.expected.maxDelayMs;
+		if (maxDelayMs !== undefined && (!Number.isFinite(maxDelayMs) || maxDelayMs <= 0))
+			throw new Error("Expected maxDelayMs must be a positive number.");
 	}
 
 	return test;

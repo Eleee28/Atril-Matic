@@ -11,7 +11,7 @@ class FftService {
 	}
 
 	initialize({ notes, sampleRate, fftSize }) {
-		this.audioProcessor = this.AudioProcessor.new(sampleRate, fftSize);
+		this.audioProcessor = new this.AudioProcessor(sampleRate, fftSize);
 
 		this.setNotes(notes);
 	}

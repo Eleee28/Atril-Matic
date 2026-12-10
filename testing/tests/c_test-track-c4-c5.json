@@ -1,0 +1,23 @@
+{
+	"id": "test-track-c4-c5",
+	"name": "Track C4-C5 flute",
+	"description": "Track C4 to C5 with flute audio",
+	"type": "score-tracking",
+	"config": {
+        "fftSize": 4096,
+        "windowSize": 4096,
+        "hopSize": 512
+    },
+	"input": {
+		"type": "audio",
+		"audioFile": "../fixtures/audio/c4-c5-flute.mp4",
+		"scoreFile": "../fixtures/scores/scale-c4-c5.musicxml",
+		"tempoBpm": 120,
+		"intervalMs": 100
+	},
+	"expected": {
+		"positions": [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000],
+		"audioTimes": [0, 2830, 6169, 9382, 12211, 14901, 17119, 19235],
+		"finalCursorTimestampMs": 7000
+	}
+}

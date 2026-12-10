@@ -1,0 +1,23 @@
+{
+	"id": "test-track-c4",
+	"name": "Track repeated C4 flute",
+	"description": "Follow four detached C4 notes",
+	"type": "score-tracking",
+	"config": {
+        "fftSize": 4096,
+        "windowSize": 4096,
+        "hopSize": 512
+    },
+	"input": {
+		"type": "audio",
+		"audioFile": "../fixtures/audio/c4-flute.mp4",
+		"scoreFile": "../fixtures/scores/repeated-c4.musicxml",
+		"tempoBpm": 120,
+		"intervalMs": 100
+	},
+	"expected": {
+		"positions": [0, 1000, 2000, 3000],
+		"audioTimes": [0, 2745, 7630, 11444],
+		"finalCursorTimestampMs": 3000
+	}
+}
