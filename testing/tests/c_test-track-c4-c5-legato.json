@@ -11,7 +11,7 @@
 	"input": {
 		"type": "audio",
 		"audioFile": "../fixtures/audio/c4-c5-legato-flute.mp4",
-		"scoreFile": "../fixtures/scores/scale-c4-c5-legato.musicxml",
+		"scoreFile": "../fixtures/scores/scale-c4-c5-legato-b4flat.musicxml",
 		"tempoBpm": 120,
 		"intervalMs": 100
 	},

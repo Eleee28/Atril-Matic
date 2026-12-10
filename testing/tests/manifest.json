@@ -15,6 +15,7 @@
 		"c_test-track-c4.json",
 		"c_test-track-e5.json",
 		"c_test-track-c4-c5.json",
-		"c_test-track-c4-c5-legato.json"
+		"c_test-track-c4-c5-legato.json",
+		"c_test-track-c4-c5-legato-wrong-note.json"
 	]
 }

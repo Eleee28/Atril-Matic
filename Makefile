@@ -8,6 +8,7 @@ dev: wasm up backend
 dev-log: wasm-logs up backend
 
 wasm:
+	mkdir -p ./frontend/wasm && \
 	cd $(RUST_DIR) && \
 	wasm-pack build --target web --out-dir ../$(WASM_DIR) --out-name audio_processor && \
 	wasm-pack build --target nodejs --out-dir ../$(WASM_DIR)-node --out-name audio_processor && \
