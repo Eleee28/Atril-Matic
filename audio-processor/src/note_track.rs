@@ -18,6 +18,7 @@ pub struct NoteTrack {
     processed_track: Vec<(NoteWindow, NoteTimeStamp)>,
     query: VecDeque<NoteWindow>, // rolling query window
     last_position: Option<usize>,
+	recover_from: Option<usize>, // last known position
     query_head: usize, // first query slice not yet consumed by tracking
     frozen_count: u32, // consecutive tracking rejections
     break_in_between_notes: bool,
@@ -31,6 +32,7 @@ impl NoteTrack {
             processed_track: Vec::new(),
             query: VecDeque::new(),
             last_position: None,
+			recover_from: None,
             query_head: 0,
             frozen_count: 0,
             break_in_between_notes: false,
@@ -47,6 +49,7 @@ impl NoteTrack {
         self.query_head = 0;
         self.frozen_count = 0;
         self.last_position = None;
+		self.recover_from = None;
         self.break_in_between_notes = false;
         let mut windows = Vec::<(NoteWindow, NoteTimeStamp)>::new();
         let mut break_points = HashSet::new();
@@ -99,6 +102,7 @@ impl NoteTrack {
     fn dtw(&self,
         query: &VecDeque<NoteWindow>,
         reference: &[(NoteWindow, NoteTimeStamp)],
+		prefer: Option<usize>,
     ) -> Option<usize> {
         let (n, m) = (query.len(), reference.len());
         if n == 0 || m == 0 {
@@ -117,10 +121,13 @@ impl NoteTrack {
             }
         }
 
+		// Keep the position before reseting to avoid always going to the beginning
+		let distance = |j: usize| prefer.map_or(0, |p| (j - 1).abs_diff(p));
         let (mut best_j, mut best_cost) = (1usize, d[n][1] / n as f64);
         for j in 2..=m {
             let avg = d[n][j] / n as f64; // open-end
-            if avg < best_cost {
+			let tie = (avg - best_cost).abs() < 1e-9;
+            if avg < best_cost - 1e-9 || (tie && distance(j) < distance(best_j)) {
                 best_cost = avg;
                 best_j = j;
             }
@@ -139,8 +146,13 @@ impl NoteTrack {
 
         let position = match self.last_position {
             None => {
-                let calc_pos = Self::dtw(self, &self.query, &self.processed_track)?;
+                let calc_pos = Self::dtw(self, &self.query, &self.processed_track, self.recover_from)?;
                 self.query_head = self.query.len();
+				// When last_position is None we also need to set this, otherwise,
+				// if the flag was true from an earlier silence, the next call skips
+				// the hold check and jumps one window forward even if the same note is still sounding
+				self.break_in_between_notes = false;
+				self.frozen_count = 0;
                 calc_pos
             }
             Some(position) => {
@@ -192,11 +204,15 @@ impl NoteTrack {
                             self.frozen_count = 0;
                         }
                         None => {
+							// Consume the slice that didn't match (otherwise it will be first for every call)
+							// even when the correct note follows, each call failed on the same stale note (that was not consumed)
+							self.query_head = self.query.len();
                             // The note is not ahead of the cursor: freeze here and
                             // only re-readjust from scratch once the player has
                             // been rejected too many times in a row.
                             self.frozen_count += 1;
                             if self.frozen_count > self.config.recover_after {
+								self.recover_from = self.last_position;
                                 self.last_position = None;
                             }
                             return None;
