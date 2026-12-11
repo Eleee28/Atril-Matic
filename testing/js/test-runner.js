@@ -22,6 +22,7 @@ export async function runTest(test, config, onUpdate = () => {}) {
 		expected: test.expected, 
 		actual: null,
 		error: null,
+		config,
 	};
 
 	onUpdate({ ...result });

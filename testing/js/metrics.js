@@ -84,6 +84,21 @@ export function getNoteResults(result) {
 	return result.actual.results;
 }
 
+export function getPitchRows(result) {
+	return getNoteResults(result).map(item => ({
+		frequency: item.frequency,
+		detectedFrequency: item.detectedFrequency,
+		errorHz: item.errorHz,
+		errorCents: item.errorCents,
+		expected: item.expected,
+		actual: item.actual,
+		accuracy: item.accuracy,
+		correctWindows: item.correctWindows,
+		totalWindows: item.totalWindows,
+		passed: item.passed,
+	}));
+}
+
 export function computeMetrics(noteResults) {
 	const total = noteResults.length;
 

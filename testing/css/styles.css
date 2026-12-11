@@ -147,6 +147,17 @@ button {
 	margin: 0;
 }
 
+.results-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.results-actions input[type="text"] {
+	width: 200px;
+	font-size: 13px;
+}
+
 .configuration-panel {
 	grid-column: 1;
 	grid-row: 1 / span 3;
