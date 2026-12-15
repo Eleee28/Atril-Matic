@@ -1,3 +1,4 @@
+import { AUDIO_FFT_SIZE } from "./audio_config.js";
 import { time } from "./script.js";
 import { buildNotesArray, getMsPerWholeNote } from "./score-notes.js";
 
@@ -11,10 +12,7 @@ export async function initNotes(sheet) {
 	const audioContext = new AudioContext();
 	const sampleRate = audioContext.sampleRate;
 
-	// const fftSize = 32768;
-	const fftSize = 4096;
-
-	await sendNotes(notes, sampleRate, fftSize);
+	await sendNotes(notes, sampleRate, AUDIO_FFT_SIZE);
 }
 
 async function sendNotes(notes, sampleRate, fftSize) {

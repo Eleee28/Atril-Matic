@@ -4,6 +4,27 @@ const require = createRequire(import.meta.url);
 
 const { AudioProcessor } = require("../../../wasm-node/audio_processor.js");
 
+const DEFAULT_CONFIG = {
+	sampleRate: 48000,
+	fftSize: 2048,
+	windowSize: 2048,
+	hopSize: 512,
+	windowFunction: "hann",
+	pitchAlgorithm: {
+		type: "fft-peak-with-harmonics",
+		magnitudeThreshold: 10,
+		maxHarmonicDivisor: 4,
+		subharmonicThreshold: 0.25
+	},
+	minFrequency: 60,
+	maxFrequency: 2000,
+	queryCapacity: 50,
+	acceptThreshold: 1.5,
+	trackThreshold: 0.9,
+	slack: 2,
+	recoverAfter: 2
+};
+
 class FftService {
 	constructor() {
 		this.AudioProcessor = AudioProcessor;
@@ -11,7 +32,14 @@ class FftService {
 	}
 
 	initialize({ notes, sampleRate, fftSize }) {
-		this.audioProcessor = new this.AudioProcessor(sampleRate, fftSize);
+		const config = {
+			...DEFAULT_CONFIG,
+			sampleRate,
+			fftSize,
+			windowSize: fftSize
+		};
+
+		this.audioProcessor = this.AudioProcessor.new_with_config(JSON.stringify(config));
 
 		this.setNotes(notes);
 	}
@@ -23,23 +51,35 @@ class FftService {
 	processAudio(samples) {
 		if (this.audioProcessor === null) {
 			console.log("No track set - call POST /api/notes before /listened-audio");
-			return [];
+			return {
+				cursors: [],
+				note: null,
+				frequency: 0,
+				magnitude: 0
+			};
 		}
 
 		const audioData = Uint8Array.from(samples);
 
 		const cursorTimestamp = this.audioProcessor.cursor_location_from_mic_input(audioData);
+		const detection = JSON.parse(this.audioProcessor.detect_pitch_details(audioData));
 		console.log("cursorTimestamp fft service: ", cursorTimestamp);
-		if (cursorTimestamp === undefined || cursorTimestamp === null) {
-			return [];
-		}
 
-		return [
-			{
-				timestampMs: cursorTimestamp,
-				confidence: 1
-			}
-		];
+		const cursors = cursorTimestamp === undefined || cursorTimestamp === null
+			? []
+			: [
+				{
+					timestampMs: cursorTimestamp,
+					confidence: 1
+				}
+			];
+
+		return {
+			cursors,
+			note: detection.note ?? null,
+			frequency: detection.frequency ?? 0,
+			magnitude: detection.magnitude ?? 0
+		};
 	}
 }
 
