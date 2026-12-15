@@ -1,40 +1,119 @@
+import { AUDIO_FFT_SIZE, AUDIO_HOP_SIZE } from "./audio_config.js";
 import { followTimestampMs } from "./cursor.js";
 
 let audioContext = null;
-let analyser = null;
+let workletNode = null;
+let mediaStream = null;
+let sourceNode = null;
 let isListening = false;
-// let animationId = null;
-let timerId = null;
-
-// Constants
-// const FFT_SIZE = 2048;
-const FFT_SIZE = 4096;
-
-// Other option, use AudioWorklet or ScriptProcessor to send blocks of audio of fixed size to BE
-// instead of reading AnalyserNode, better if the API expects continuous audio samples
+let frameQueue = [];
+let processing = false;
 
 async function setupAudioContext() {
-	// Setup audio
 	audioContext = new (window.AudioContext || window.webkitAudioContext)();
-	analyser = audioContext.createAnalyser();
-	analyser.fftSize = FFT_SIZE;
 
 	try {
-		const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-		const source = audioContext.createMediaStreamSource(stream);
-		source.connect(analyser);
-		return true;
+		mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
 	} catch (err) {
-		console.error('Error accessing microphone:', err);
+		console.error("Error accessing microphone:", err);
 		return false;
+	}
+
+	sourceNode = audioContext.createMediaStreamSource(mediaStream);
+
+	try {
+		await audioContext.audioWorklet.addModule("./js/pitch-worklet.js");
+		workletNode = new AudioWorkletNode(audioContext, "pitch-capture-processor", {
+			processorOptions: {
+				frameSize: AUDIO_FFT_SIZE,
+				hopSize: AUDIO_HOP_SIZE
+			}
+		});
+		workletNode.port.onmessage = (event) => {
+			const data = event.data;
+			if (!data || data.type !== "frame")
+				return;
+			enqueueFrame(new Uint8Array(data.samples));
+		};
+		sourceNode.connect(workletNode);
+		// Keep the node alive without audible mic feedback.
+		const silentGain = audioContext.createGain();
+		silentGain.gain.value = 0;
+		workletNode.connect(silentGain);
+		silentGain.connect(audioContext.destination);
+	} catch (err) {
+		console.error("AudioWorklet unavailable, falling back to ScriptProcessor:", err);
+		setupScriptProcessorFallback();
+	}
+
+	return true;
+}
+
+function setupScriptProcessorFallback() {
+	const processor = audioContext.createScriptProcessor(AUDIO_FFT_SIZE, 1, 1);
+	const buffer = new Float32Array(AUDIO_FFT_SIZE);
+	let bufferIndex = 0;
+
+	processor.onaudioprocess = (event) => {
+		if (!isListening)
+			return;
+		const channel = event.inputBuffer.getChannelData(0);
+		let offset = 0;
+		while (offset < channel.length) {
+			const toCopy = Math.min(channel.length - offset, AUDIO_FFT_SIZE - bufferIndex);
+			buffer.set(channel.subarray(offset, offset + toCopy), bufferIndex);
+			bufferIndex += toCopy;
+			offset += toCopy;
+
+			if (bufferIndex >= AUDIO_FFT_SIZE) {
+				const frame = new Uint8Array(AUDIO_FFT_SIZE);
+				for (let i = 0; i < AUDIO_FFT_SIZE; i++) {
+					const sample = Math.max(-1, Math.min(1, buffer[i]));
+					frame[i] = Math.round((sample + 1) * 127.5);
+				}
+				enqueueFrame(frame);
+
+				const keep = Math.max(0, AUDIO_FFT_SIZE - AUDIO_HOP_SIZE);
+				if (keep > 0)
+					buffer.copyWithin(0, AUDIO_FFT_SIZE - keep, AUDIO_FFT_SIZE);
+				bufferIndex = keep;
+			}
+		}
+	};
+
+	sourceNode.connect(processor);
+	processor.connect(audioContext.destination); // required for ScriptProcessor to run
+	workletNode = processor;
+}
+
+function enqueueFrame(samples) {
+	if (!isListening)
+		return;
+	// Drop oldest frames if we fall behind to keep latency bounded
+	const MAX_QUEUE = 6;
+	if (frameQueue.length >= MAX_QUEUE)
+		frameQueue.shift();
+	frameQueue.push(samples);
+	processQueue();
+}
+
+async function processQueue() {
+	if (processing)
+		return;
+	processing = true;
+	try {
+		while (isListening && frameQueue.length > 0) {
+			const frame = frameQueue.shift();
+			await detectPitch(frame);
+		}
+	} finally {
+		processing = false;
 	}
 }
 
-async function detectPitch() {
-	if (!isListening || !analyser) return;
-
-	const dataArray = new Uint8Array(analyser.fftSize);
-	analyser.getByteTimeDomainData(dataArray);
+async function detectPitch(dataArray) {
+	if (!isListening)
+		return;
 
 	try {
 		const result = await sendAudioSamples(dataArray);
@@ -46,63 +125,57 @@ async function detectPitch() {
 		}
 
 		// Update UI
-		if (result && result.note && result.note !== "None") {
-			document.getElementById("pitch-note").textContent = result.note;
-			document.getElementById("pitch-freq").textContent = `${result.frequency.toFixed(1)} Hz`;
-			document.getElementById("pitch-confidence").textContent = `Confidence: ${(result.confidence * 100).toFixed(0)}%`;
-		} else {
-			document.getElementById("pitch-note").textContent = "-";
-			document.getElementById("pitch-freq").textContent = "0 Hz";
-			document.getElementById("pitch-confidence").textContent = "0 %";
-		}
+		const note = result?.note && result.note !== "None" ? result.note : "-";
+		const frequency = Number.isFinite(result?.frequency) ? result.frequency.toFixed(1) : "0.0";
+		const magnitude = Number.isFinite(result?.magnitude) ? result.magnitude.toFixed(2) : "0.00";
+
+		document.getElementById("pitch-note").textContent = note;
+		document.getElementById("pitch-freq").textContent = `${frequency} Hz`;
+		document.getElementById("pitch-magnitude").textContent = magnitude;
 	} catch (err) {
 		console.error("Error sending audio: ", err);
 	}
 }
 
 async function toggleListening() {
-	const btn = document.getElementById('pitchBtn');
-	const status = document.getElementById('pitch-status');
+	const btn = document.getElementById("pitchBtn");
+	const status = document.getElementById("pitch-status");
 
 	if (!isListening) {
 		// Start listening
 		if (!audioContext) {
 			const success = await setupAudioContext();
 			if (!success) {
-				status.textContent = '❌ Failed to access microphone';
+				status.textContent = "❌ Failed to access microphone";
 				return;
 			}
 		}
 
-		if (audioContext.state === 'suspended') {
+		if (audioContext.state === "suspended") {
 			await audioContext.resume();
 		}
 
+		frameQueue = [];
 		isListening = true;
-		btn.textContent = 'Stop Listening';
-		status.textContent = '🔴 Listening...';
-		startDetection();
+		if (workletNode && workletNode.port && workletNode.port.postMessage) {
+			try { workletNode.port.postMessage({ type: "set-active", active: true }); } catch (_) {}
+		}
+		btn.textContent = "Stop Listening";
+		status.textContent = "🔴 Listening...";
 	} else {
 		// Stop listening
 		isListening = false;
-		btn.textContent = 'Start Listening';
-		status.textContent = '⏸️ Stopped';
-
-		stopDetection();
+		frameQueue = [];
+		if (workletNode && workletNode.port && workletNode.port.postMessage) {
+			try { workletNode.port.postMessage({ type: "set-active", active: false }); } catch (_) {}
+		}
+		btn.textContent = "Start Listening";
+		status.textContent = "⏸️ Stopped";
 
 		document.getElementById("pitch-note").textContent = "-";
-			document.getElementById("pitch-freq").textContent = "0 Hz";
-			document.getElementById("pitch-confidence").textContent = "0 %";
+		document.getElementById("pitch-freq").textContent = "0.0 Hz";
+		document.getElementById("pitch-magnitude").textContent = "0.00";
 	}
-}
-
-function startDetection() {
-	timerId = setInterval(detectPitch, 100); // 10 requests/second
-}
-
-function stopDetection() {
-	clearInterval(timerId);
-	timerId = null;
 }
 
 async function sendAudioSamples(samples) {
@@ -119,14 +192,8 @@ async function sendAudioSamples(samples) {
 	if (!response.ok)
 		throw new Error(`Audio request failed: ${response.status}`);
 
-	console.log(response);
-
-	const cursors = await response.json(); // peta aqui
-
-	console.log("after response json");
-	console.log("cursors: ", cursors);
-
-	return cursors;
+	const result = await response.json();
+	return result;
 }
 
-document.getElementById('pitchBtn').addEventListener('click', toggleListening);
+document.getElementById("pitchBtn").addEventListener("click", toggleListening);

@@ -1,13 +1,13 @@
 // For the browser console
+pub mod config;
 pub mod note_track;
 pub mod pitch_detector;
 pub mod utils;
-pub mod config;
 
+use config::AudioConfig;
 use log::{debug, error, warn};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
-use config::AudioConfig;
 
 use crate::{
     note_track::{NoteTrack, NoteWindow},
@@ -38,41 +38,46 @@ pub fn start() {
 pub struct AudioProcessor {
     pitch_detector: PitchDetector,
     note_track: NoteTrack,
+    last_note: Option<crate::utils::Note>,
+    last_magnitude: f64,
+    stable_note: Option<crate::utils::Note>,
+    stable_count: u8,
+    candidate_note: Option<crate::utils::Note>,
+    candidate_count: u8,
 }
 
 // Public WASM API
 #[wasm_bindgen]
 impl AudioProcessor {
-	#[wasm_bindgen(constructor)]
+    #[wasm_bindgen(constructor)]
     pub fn new(sample_rate: f64, fft_size: usize) -> AudioProcessor {
+        let config = AudioConfig {
+            sample_rate,
+            fft_size,
+            window_size: fft_size,
+            ..AudioConfig::default()
+        };
 
-		let config = AudioConfig {
-			sample_rate,
-			fft_size,
-			window_size: fft_size,
-			..AudioConfig::default()
-		};
-
-        Self::from_config(config)
-			.expect("Invalid default AudioProcessor configuration")
+        Self::from_config(config).expect("Invalid default AudioProcessor configuration")
     }
 
-	pub fn new_with_config(config_json: &str) -> Result<AudioProcessor, JsValue> {
-		let config: AudioConfig = serde_json::from_str(config_json)
-			.map_err(|error| {
-				JsValue::from_str(&format!(
-					"Invalid configuration JSON: {}",
-					error
-				))
-			})?;
+    pub fn new_with_config(config_json: &str) -> Result<AudioProcessor, JsValue> {
+        let config: AudioConfig = serde_json::from_str(config_json).map_err(|error| {
+            JsValue::from_str(&format!("Invalid configuration JSON: {}", error))
+        })?;
 
-		// Initialize AudioProcessor
-		Self::from_config(config)
-			.map_err(|error| JsValue::from_str(&error))
-	}
+        // Initialize AudioProcessor
+        Self::from_config(config).map_err(|error| JsValue::from_str(&error))
+    }
 
     pub fn add_track(&mut self, track: Vec<SheetNote>) {
         self.note_track.add_track(&track);
+        self.last_note = None;
+        self.last_magnitude = 0.0;
+        self.stable_note = None;
+        self.stable_count = 0;
+        self.candidate_note = None;
+        self.candidate_count = 0;
     }
 
     pub fn add_track_json(&mut self, notes_json: &str) -> Result<(), String> {
@@ -105,18 +110,60 @@ impl AudioProcessor {
         }
 
         self.note_track.add_track(&track?);
+        self.last_note = None;
+        self.last_magnitude = 0.0;
+        self.stable_note = None;
+        self.stable_count = 0;
+        self.candidate_note = None;
+        self.candidate_count = 0;
         Ok(())
     }
 
     pub fn cursor_location_from_mic_input(&mut self, data: &[u8]) -> Option<u32> {
         debug!("Samples received: {}", data.len()); // DEBUG
 
-        let note = self.pitch_detector.detect_pitch(data);
+        let detected = self.pitch_detector.detect_pitch_details(data);
 
-        match note.note_value {
+        match detected.note.note_value {
             Some(note_value) => {
-                debug!("Detected note: {:?}{}", note_value, note.octave);
-                let note_window = NoteWindow { notes: vec![note] };
+                debug!("Detected note: {:?}{}", note_value, detected.note.octave);
+
+                let detected_note = detected.note;
+
+                // Debounce/stabilize note to ignore brief harmonic/outlier frames.
+                if self.candidate_note.as_ref() == Some(&detected_note) {
+                    self.candidate_count = self.candidate_count.saturating_add(1);
+                } else {
+                    self.candidate_note = Some(detected_note);
+                    self.candidate_count = 1;
+                }
+
+                // Ignore brief octave-jump outliers (common harmonic errors like B4->B5).
+                if let Some(stable) = &self.stable_note {
+                    if *stable != detected_note && is_octave_jump(stable, &detected_note) {
+                        if self.candidate_count < 3 {
+                            // Don't poison tracking/query state with harmonic blip.
+                            return self.note_track.last_cursor_timestamp();
+                        }
+                    }
+                }
+
+                let is_new_onset = match &self.last_note {
+                    Some(prev) => *prev != detected_note,
+                    None => false,
+                };
+
+                if is_new_onset {
+                    // Pitch changed: allow tracker to move past current window.
+                    self.note_track.reset_break_flag();
+                }
+
+                self.last_note = Some(detected_note);
+                self.last_magnitude = detected.magnitude;
+                self.stable_note = Some(detected_note);
+                self.stable_count = self.stable_count.saturating_add(1);
+
+                let note_window = NoteWindow { notes: vec![detected_note] };
                 self.note_track.push_query_slice(note_window);
 
                 let position = self.note_track.match_position();
@@ -134,46 +181,67 @@ impl AudioProcessor {
             None => {
                 warn!("No note detected");
                 self.note_track.reset_break_flag();
+                self.last_note = None;
+                self.last_magnitude = 0.0;
+                self.stable_note = None;
+                self.stable_count = 0;
+                self.candidate_note = None;
+                self.candidate_count = 0;
                 None
             }
         }
     }
 
+    pub fn detect_pitch_details(&mut self, samples: &[u8]) -> Result<String, JsValue> {
+        let detected = self.pitch_detector.detect_pitch_details(samples);
 
-	pub fn detect_pitch_details(&mut self, samples: &[u8]) -> Result<String, JsValue> {
-		let detected = self.pitch_detector.detect_pitch_details(samples);
+        let note = detected
+            .note
+            .note_value
+            .map(|value| format!("{}{}", value.name(), detected.note.octave));
 
-		let note = detected.note.note_value.map(|value| {
-			format!("{}{}", value.name(), detected.note.octave)
-		});
+        let result = serde_json::json!({
+            "note": note,
+            "frequency": detected.frequency,
+            "magnitude": detected.magnitude,
+        });
 
-		let result = serde_json::json!({
-			"note": note,
-			"frequency": detected.frequency,
-			"magnitude": detected.magnitude,
-		});
-
-		serde_json::to_string(&result)
-			.map_err(|error| JsValue::from_str(&error.to_string()))
-	}
+        serde_json::to_string(&result).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
 }
 
 // Internal Rust Implementation
 impl AudioProcessor {
-	fn from_config(config: AudioConfig) -> Result<Self, String> {
-		config.validate()?; // Validate config
+    fn from_config(config: AudioConfig) -> Result<Self, String> {
+        config.validate()?; // Validate config
 
-		// Initialize PitchDetector
-		let pitch_detector = PitchDetector::new(config.clone());
+        // Initialize PitchDetector
+        let pitch_detector = PitchDetector::new(config.clone());
 
-		// Initialize NoteTrack
-		let note_track = NoteTrack::new(config.clone());
+        // Initialize NoteTrack
+        let note_track = NoteTrack::new(config.clone());
 
-		Ok(Self {
-			pitch_detector,
-			note_track
-		})
-	}
+        Ok(Self {
+            pitch_detector,
+            note_track,
+            last_note: None,
+            last_magnitude: 0.0,
+            stable_note: None,
+            stable_count: 0,
+            candidate_note: None,
+            candidate_count: 0,
+        })
+    }
+}
+
+fn is_octave_jump(a: &crate::utils::Note, b: &crate::utils::Note) -> bool {
+    match (a.note_value, b.note_value) {
+        (Some(va), Some(vb)) => {
+            let same_pitch_class = core::mem::discriminant(&va) == core::mem::discriminant(&vb);
+            same_pitch_class && (a.octave - b.octave).abs() >= 1
+        }
+        _ => false,
+    }
 }
 
 fn parse_note_name(note_name: &str) -> Result<crate::utils::Note, String> {

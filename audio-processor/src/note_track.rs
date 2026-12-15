@@ -2,12 +2,14 @@ use std::collections::{HashSet, VecDeque};
 
 use log::debug;
 
-use crate::utils::{Note, SheetNote};
 use crate::config::AudioConfig;
+use crate::utils::{Note, SheetNote};
 #[derive(Clone)]
 pub struct NoteWindow {
     pub notes: Vec<Note>,
 }
+
+#[derive(Clone, Copy)]
 pub struct NoteTimeStamp {
     pub start_time_ms: u32,
     pub end_time_ms: u32,
@@ -18,13 +20,14 @@ pub struct NoteTrack {
     processed_track: Vec<(NoteWindow, NoteTimeStamp)>,
     query: VecDeque<NoteWindow>, // rolling query window
     last_position: Option<usize>,
-	recover_from: Option<usize>, // last known position
-    query_head: usize, // first query slice not yet consumed by tracking
-    frozen_count: u32, // consecutive tracking rejections
+    recover_from: Option<usize>, // last known position
+    query_head: usize,           // first query slice not yet consumed by tracking
+    frozen_count: u32,           // consecutive tracking rejections
     break_in_between_notes: bool,
 
-	config: AudioConfig,
+    config: AudioConfig,
 }
+
 impl NoteTrack {
     pub fn new(config: AudioConfig) -> Self {
         NoteTrack {
@@ -32,16 +35,18 @@ impl NoteTrack {
             processed_track: Vec::new(),
             query: VecDeque::new(),
             last_position: None,
-			recover_from: None,
+            recover_from: None,
             query_head: 0,
             frozen_count: 0,
             break_in_between_notes: false,
-			config,
+            config,
         }
     }
+
     pub fn reset_break_flag(&mut self) {
         self.break_in_between_notes = true;
     }
+
     pub fn add_track(&mut self, track: &[SheetNote]) {
         //i assume the track is ordered by start time and is not empty
         self.notes_track.extend(track.iter().copied());
@@ -49,7 +54,7 @@ impl NoteTrack {
         self.query_head = 0;
         self.frozen_count = 0;
         self.last_position = None;
-		self.recover_from = None;
+        self.recover_from = None;
         self.break_in_between_notes = false;
         let mut windows = Vec::<(NoteWindow, NoteTimeStamp)>::new();
         let mut break_points = HashSet::new();
@@ -89,9 +94,11 @@ impl NoteTrack {
         }
         self.processed_track = windows
     }
+
     pub fn processed_track(&self) -> &[(NoteWindow, NoteTimeStamp)] {
         &self.processed_track
     }
+
     pub fn push_query_slice(&mut self, notes: NoteWindow) {
         if self.query.len() == self.config.query_capacity {
             self.query.pop_front();
@@ -99,10 +106,12 @@ impl NoteTrack {
         }
         self.query.push_back(notes);
     }
-    fn dtw(&self,
+
+    fn dtw(
+        &self,
         query: &VecDeque<NoteWindow>,
         reference: &[(NoteWindow, NoteTimeStamp)],
-		prefer: Option<usize>,
+        preferred: Option<usize>,
     ) -> Option<usize> {
         let (n, m) = (query.len(), reference.len());
         if n == 0 || m == 0 {
@@ -121,24 +130,46 @@ impl NoteTrack {
             }
         }
 
-		// Keep the position before reseting to avoid always going to the beginning
-		let distance = |j: usize| prefer.map_or(0, |p| (j - 1).abs_diff(p));
-        let (mut best_j, mut best_cost) = (1usize, d[n][1] / n as f64);
-        for j in 2..=m {
+        let mut best_j: Option<usize> = None;
+        let mut best_cost = f64::INFINITY;
+        for j in 1..=m {
             let avg = d[n][j] / n as f64; // open-end
-			let tie = (avg - best_cost).abs() < 1e-9;
-            if avg < best_cost - 1e-9 || (tie && distance(j) < distance(best_j)) {
+            let is_better = if avg < best_cost {
+                true
+            } else if (avg - best_cost).abs() < 1e-9 {
+                match (preferred, best_j) {
+                    (Some(p), Some(bj)) => {
+                        let dj = (j as isize - p as isize).abs();
+                        let db = (bj as isize - p as isize).abs();
+                        dj < db
+                    }
+                    _ => false,
+                }
+            } else {
+                false
+            };
+
+            if is_better {
                 best_cost = avg;
-                best_j = j;
+                best_j = Some(j);
             }
         }
+
+        let best_j = best_j?;
         debug!(
-            "Best accept: {} best j: {}",
-            best_cost.to_string(),
-            best_j.to_string()
+            "Best accept: {} best j: {} preferred: {:?}", best_cost.to_string(), best_j.to_string(),
+            preferred
         ); // DEBUG
         (best_cost <= self.config.accept_threshold).then_some(best_j - 1)
     }
+
+    pub fn last_cursor_timestamp(&self) -> Option<u32> {
+        let position = self.last_position?;
+        self.processed_track
+            .get(position)
+            .map(|(_, ts)| ts.start_time_ms)
+    }
+
     pub fn match_position(&mut self) -> Option<u32> {
         if self.processed_track.is_empty() {
             return None;
@@ -146,13 +177,13 @@ impl NoteTrack {
 
         let position = match self.last_position {
             None => {
-                let calc_pos = Self::dtw(self, &self.query, &self.processed_track, self.recover_from)?;
+                let calc_pos = Self::dtw(self, &self.query, &self.processed_track, None)?;
                 self.query_head = self.query.len();
-				// When last_position is None we also need to set this, otherwise,
-				// if the flag was true from an earlier silence, the next call skips
-				// the hold check and jumps one window forward even if the same note is still sounding
-				self.break_in_between_notes = false;
-				self.frozen_count = 0;
+                // When last_position is None we also need to set this, otherwise,
+                // if the flag was true from an earlier silence, the next call skips
+                // the hold check and jumps one window forward even if the same note is still sounding
+                self.break_in_between_notes = false;
+                self.frozen_count = 0;
                 calc_pos
             }
             Some(position) => {
@@ -204,16 +235,35 @@ impl NoteTrack {
                             self.frozen_count = 0;
                         }
                         None => {
-							// Consume the slice that didn't match (otherwise it will be first for every call)
-							// even when the correct note follows, each call failed on the same stale note (that was not consumed)
-							self.query_head = self.query.len();
+                            // Consume the slice that didn't match (otherwise it will be first for every call)
+                            // even when the correct note follows, each call failed on the same stale note (that was not consumed)
+                            self.query_head = self.query.len();
                             // The note is not ahead of the cursor: freeze here and
                             // only re-readjust from scratch once the player has
                             // been rejected too many times in a row.
                             self.frozen_count += 1;
                             if self.frozen_count > self.config.recover_after {
-								self.recover_from = self.last_position;
-                                self.last_position = None;
+                                // Re-acquire locally around current position instead of
+                                // jumping to a global best match (which can snap to 0 on
+                                // repeated-note scores).
+                                let radius = 4usize;
+                                let start = position.saturating_sub(radius);
+                                let end = (position + radius + 1).min(len);
+                                let local: Vec<(NoteWindow, NoteTimeStamp)> =
+                                    self.processed_track[start..end].to_vec();
+                                let preferred = position.saturating_sub(start);
+                                if let Some(local_pos) =
+                                    Self::dtw(self, &self.query, &local, Some(preferred))
+                                {
+                                    let recovered = start + local_pos;
+                                    self.last_position = Some(recovered);
+                                    self.query_head = self.query.len();
+                                    self.frozen_count = 0;
+                                    self.break_in_between_notes = false;
+                                    return Some(self.processed_track[recovered].1.start_time_ms);
+                                }
+                                // Keep current position; avoid snapping to start.
+                                self.frozen_count = 0;
                             }
                             return None;
                         }
