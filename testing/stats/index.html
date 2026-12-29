@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+		<title>Atril-Matic | Stats</title>
+
+		<link rel="stylesheet" href="../css/styles.css">
+
+		<script type="module" src="../js/stats.js"></script>
+	</head>
+
+	<body>		
+		<div class="app">
+			<header class="app-header">
+				<div>
+					<h1>Atril-Matic Stats</h1>
+					<p>Evolution of test results across exports</p>
+				</div>
+
+				<a class="app-link" href="../">Back to tests</a>
+			</header>
+
+			<main class="app-content stats-content">
+
+				<section class="panel">
+					<div class="panel-header">
+						<h2>Exports</h2>
+
+						<div class="results-actions">
+							<input
+								type="file"
+								id="stats-file-input"
+								accept=".json,application/json"
+								multiple
+								hidden
+							>
+
+							<button type="button" id="stats-load-button">
+								Load JSON Files
+							</button>
+
+							<button type="button" id="stats-clear-button">
+								Clear
+							</button>
+						</div>
+					</div>
+
+					<div id="stats-errors" class="configuration-errors" hidden></div>
+
+					<div id="stats-runs"></div>
+				</section>
+			</main>
+		</div>
+	</body>
+</html>

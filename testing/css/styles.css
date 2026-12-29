@@ -120,6 +120,21 @@ button {
 	color: var(--background);
 }
 
+.app-link {
+	padding: 8px 14px;
+
+	color: var(--primary);
+	text-decoration: none;
+	font-weight: 600;
+
+	border: 1px solid var(--border);
+	border-radius: 8px;
+}
+
+.app-link:hover {
+	background: var(--background);
+}
+
 .panel {
 	min-width: 0;
 	background: var(--surface);
@@ -650,3 +665,11 @@ button:disabled {
 	font-size: 13px;
 }
 
+.stats-content {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.config-changed {
+	color: var(--warning);
+	font-weight: 600;
+}
