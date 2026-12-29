@@ -1,6 +1,44 @@
 import { EXPORT_SCHEMA_VERSION } from "./export.js";
+import { flattenRuns, rowsOfRun, commonRows, mean, ratio, sumOf } from "./stats-data.js";
 
 let runs = [];
+
+const KPIS = [
+	{
+		label: "Tests passing",
+		value: rows => ratio(rows.filter(row => row.status === "pass").length, rows.length),
+		detail: rows => `${rows.filter(row => row.status === "pass").length}/${rows.length} tests`,
+		format: "percent",
+		higherIsBetter: true,
+	},
+	{
+		label: "Pitch note accuracy",
+		value: rows => mean(rows.filter(row => row.type === "pitch-detection").map(row => row.noteAccuracy)),
+		format: "percent",
+		higherIsBetter: true,
+	},
+	{
+		label: "Pitch F1",
+		value: rows => mean(rows.filter(row => row.type === "pitch-detection").map(row => row.f1)),
+		format: "number",
+		higherIsBetter: true,
+	},
+	{
+		label: "Audio notes correct",
+		value: rows => {
+			const audio = rows.filter(row => row.type === "audio-recognition");
+			return ratio(sumOf(audio, "notesCorrect"), sumOf(audio, "notesTotal"));
+		},
+		format: "percent",
+		higherIsBetter: true,
+	},
+	{
+		label: "Cursor mean delay",
+		value: rows => mean(rows.filter(row => row.type === "score-tracking").map(row => row.meanDelayMs)),
+		format: "ms",
+		higherIsBetter: false,
+	},
+]
 
 function initializeStats() {
 	const input = document.getElementById("stats-file-input");
@@ -80,21 +118,18 @@ function showErrors(errors) {
 
 function render() {
 	renderRuns();
+	renderDashboard();
 }
 
 function renderRuns() {
 	const container = document.getElementById("stats-runs");
+	const panel = document.getElementById("stats-runs-panel")
 
 	container.replaceChildren();
+	panel.hidden = runs.length === 0;
 
-	if (runs.length === 0) {
-		const empty = document.createElement("p");
-		empty.className = "empty-state";
-		empty.textContent = "Load one or more exported JSON files.";
-
-		container.appendChild(empty);
+	if (runs.length === 0)
 		return;
-	}
 
 	const { table, tbody } = createTable(["#", "Exported At", "Label", "Tests", "Pass", "Fail", "Error", "Config"]);
 	
@@ -127,6 +162,55 @@ function renderRuns() {
 	container.appendChild(wrapTable(table));
 }
 
+function renderDashboard() {
+	const dashboard = document.getElementById("stats-dashboard");
+
+	dashboard.hidden = runs.length === 0;
+
+	if (runs.length === 0)
+		return;
+
+	const rows = flattenRuns(runs);
+
+	renderKpis(rows);
+}
+
+function renderKpis(rows) {
+	const container = document.getElementById("stats-kpis");
+	const last = rowsOfRun(rows, runs.length - 1);
+	const previous = runs.length > 1 ? rowsOfRun(rows, runs.length - 2) : [];
+	const [lastCommon, previousCommon] = commonRows(last, previous);
+
+	container.replaceChildren();
+
+	for (const kpi of KPIS) {
+		const value = kpi.value(last);
+		const delta = previousCommon.length > 0 
+				? difference(kpi.value(lastCommon), kpi.value(previousCommon))
+				: null;
+
+		const card = document.createElement("div");
+		card.className = "stats-kpi";
+
+		const label = document.createElement("div");
+		label.className = "stats-kpi-label";
+		label.textContent = kpi.label;
+
+		const number = document.createElement("div");
+		number.className = "stats-kpi-value";
+		number.textContent = formatValue(value, kpi.format);
+
+		const change = document.createElement("div");
+		change.className = `stats-kpi-delta ${getDeltaClass(delta, kpi.higherIsBetter)}`;
+		change.textContent = delta === null
+					? (kpi.detail ? kpi.detail(last) : "No previous run")
+					: `${formatDelta(delta, kpi.format)} vs previous`;
+
+		card.append(label, number, change);
+		container.appendChild(card);
+	}
+}
+
 function getConfigChanges(run, previous) {
 	if (!previous)
 		return [];
@@ -136,10 +220,6 @@ function getConfigChanges(run, previous) {
 	return run.results
 			.filter(result => before.has(result.id) && before.get(result.id) !== JSON.stringify(result.config))
 			.map(result => result.name);
-}
-
-function formatDate(iso) {
-	return new Date(iso).toLocaleString();
 }
 
 function createTable(titles) {
@@ -179,6 +259,46 @@ function wrapTable(table) {
 	wrapper.appendChild(table);
 
 	return wrapper;
+}
+
+function formatDate(iso) {
+	return new Date(iso).toLocaleString();
+}
+
+function difference(current, previous) {
+	return Number.isFinite(current) && Number.isFinite(previous) ? current - previous : null;
+}
+
+function getDeltaClass(delta, higherIsBetter) {
+	if (delta === null || Math.abs(delta) < 1e-9)
+		return "";
+	
+	return (delta > 0) === higherIsBetter ? "delta-better" : "delta-worse"; 
+}
+
+function formatValue(value, format) {
+	if (!Number.isFinite(value))
+		return "-";
+
+	if (format === "percent")
+		return `${(value * 100).toFixed(1)}%`;
+
+	if (format === "ms")
+		return `${Math.round(value)} ms`;
+
+	return value.toFixed(2);
+}
+
+function formatDelta(delta, format) {
+	const sign = delta > 0 ? "+" : "";
+
+	if (format === "percent")
+		return `${sign}${(delta * 100).toFixed(1)} pp`;
+
+	if (format === "ms")
+		return `${sign}${Math.round(delta)} ms`;
+
+	return `${sign}${delta.toFixed(2)}`;
 }
 
 document.addEventListener("DOMContentLoaded", initializeStats);

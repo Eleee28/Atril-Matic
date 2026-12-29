@@ -8,6 +8,7 @@
 
 		<link rel="stylesheet" href="../css/styles.css">
 
+		<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 		<script type="module" src="../js/stats.js"></script>
 	</head>
 
@@ -49,7 +50,17 @@
 
 					<div id="stats-errors" class="configuration-errors" hidden></div>
 
-					<div id="stats-runs"></div>
+				</section>
+
+				<section class="panel" id="stats-dashboard" hidden>
+					<div id="stats-kpis" class="stats-kpis"></div>
+				</section>
+				
+				<section class="panel" id="stats-runs-panel" hidden>
+					<details class="collapsible">
+						<summary id="stats-runs-summary">Runs</summary>
+						<div id="stats-runs"></div>
+					</details>
 				</section>
 			</main>
 		</div>

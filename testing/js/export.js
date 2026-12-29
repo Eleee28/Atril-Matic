@@ -37,7 +37,7 @@ function downloadJson(data) {
 
 	const link = document.createElement("a");
 	link.href = url;
-	link.download = `atril-results-${data.exportedAt.replace(/:[:.]/g, "-")}.json`; // regex: https://regex101.com/r/M32bCK/1
+	link.download = `atril-results-${data.exportedAt.replace(/[:.]/g, "-")}.json`; // regex: https://regex101.com/r/M32bCK/1
 
 	document.body.appendChild(link);
 	link.click();
