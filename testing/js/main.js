@@ -3,6 +3,7 @@ import { loadPredefinedTests } from "./test-loader.js";
 import { runTest, runAllTests } from "./test-runner.js";
 import { updateResult, clearResults } from "./results.js";
 import { initializeCompare, runCompareTest, runCompareAll } from "./compare.js";
+import { exportResults } from "./export.js";
 
 let tests = [];
 let isRunning = false;
@@ -19,6 +20,8 @@ async function initializeApp() {
 	});
 
 	document.getElementById("clear-results-button").addEventListener("click", clearResults);
+
+	document.getElementById("export-results-button").addEventListener("click", exportResults);
 
 	try {
 		tests = await loadPredefinedTests();
@@ -192,6 +195,7 @@ async function executeAllTests() {
 function setRunningState(running) {
 	document.getElementById("run-all-button").disabled = running;
 	document.getElementById("compare-run-all-button").disabled = running;
+	document.getElementById("export-results-button").disabled = running;
 
 	document.querySelectorAll(".test-item button").forEach(
 		(button) => {

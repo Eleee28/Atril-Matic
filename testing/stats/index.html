@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+		<title>Atril-Matic | Stats</title>
+
+		<link rel="stylesheet" href="../css/styles.css">
+
+		<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+		<script type="module" src="../js/stats.js"></script>
+	</head>
+
+	<body>		
+		<div class="app">
+			<header class="app-header">
+				<div>
+					<h1>Atril-Matic Stats</h1>
+					<p>Evolution of test results across exports</p>
+				</div>
+
+				<a class="app-link" href="../">Back to tests</a>
+			</header>
+
+			<main class="app-content stats-content">
+
+				<section class="panel">
+					<div class="panel-header">
+						<h2>Exports</h2>
+
+						<div class="results-actions">
+							<input
+								type="file"
+								id="stats-file-input"
+								accept=".json,application/json"
+								multiple
+								hidden
+							>
+
+							<button type="button" id="stats-load-button">
+								Load JSON Files
+							</button>
+
+							<button type="button" id="stats-clear-button">
+								Clear
+							</button>
+						</div>
+					</div>
+
+					<div id="stats-errors" class="configuration-errors" hidden></div>
+
+				</section>
+
+				<section class="panel" id="stats-dashboard" hidden>
+					<div id="stats-kpis" class="stats-kpis"></div>
+
+					<div class="stats-grid">
+						<div class="stats-card stats-card-wide">
+							<div class="stats-card-header">
+								<h3>Metric evolution</h3>
+
+								<label class="stats-filter">
+									Metric
+									<select id="stats-metric"></select>
+								</label>
+							</div>
+
+							<p class="stats-card-hint">One line per test. Click a test in the legend to hide it. Dashed lines mark runs where a test config changed.</p>
+
+							<div id="chart-evolution" class="stats-chart"></div>
+						</div>
+
+						<div class="stats-card">
+							<h3>Test status per run</h3>
+							<p class="stats-card-hint">How many tests passed, failed or errored in each report.</p>
+
+							<div id="chart-status" class="stats-chart"></div>
+						</div>
+					</div>
+				</section>
+				
+				<section class="panel" id="stats-runs-panel" hidden>
+					<details class="collapsible">
+						<summary id="stats-runs-summary">Runs</summary>
+						<div id="stats-runs"></div>
+					</details>
+				</section>
+			</main>
+		</div>
+	</body>
+</html>

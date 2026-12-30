@@ -1,4 +1,7 @@
 import { getAudioNoteRows, getCursorRows } from "./test-runner.js";
+import { getPitchRows } from "./metrics.js";
+
+const MIN_WINDOW_ACCURACY = 0.95;
 
 const results = new Map();
 
@@ -14,6 +17,10 @@ export function clearResults() {
 
 	renderResults();
 	renderSummary();
+}
+
+export function getResults() {
+	return [...results.values()];
 }
 
 function renderSummary() {
@@ -96,8 +103,8 @@ function createResultElement(result) {
 	}
 
 	if (result.type === "pitch-detection" && result.actual?.results) {
-		const failedResults = result.actual.results.filter(
-			item => !item.passed || item.accuracy < 0.95
+		const failedResults = getPitchRows(result).filter(
+			item => !item.passed || item.accuracy < MIN_WINDOW_ACCURACY
 		);
 
 		const summary = document.createElement("p");
