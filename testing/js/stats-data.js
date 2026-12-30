@@ -1,3 +1,19 @@
+import { METRICS } from "./metrics.js";
+
+export const STATS_METRICS = [
+	{ key: "correctRatio", label: "Correct notes / positions", format: "percent", higherIsBetter: true },
+	...METRICS.map(metric => ({
+		key: metric.key,
+		label: `Pitch · ${metric.label}`,
+		format: metric.format,
+		higherIsBetter: metric.higherIsBetter,
+	})),
+	{ key: "meanAbsStartDiffMs", label: "Audio · Mean |Δ start|", format: "ms", higherIsBetter: false },
+	{ key: "meanAbsEndDiffMs", label: "Audio · Mean |Δ end|", format: "ms", higherIsBetter: false },
+	{ key: "meanDelayMs", label: "Tracking · Mean delay", format: "ms", higherIsBetter: false },
+	{ key: "maxDelayMs", label: "Tracking · Max delay", format: "ms", higherIsBetter: false },
+];
+
 export function flattenRuns(runs) {
 	return runs.flatMap((run, runIndex) => run.results.map(result => ({
 		runIndex,
@@ -12,6 +28,10 @@ export function flattenRuns(runs) {
 		fftSize: result.config?.fftSize ?? null,
 		windowFunction: result.config?.windowFunction ?? null,
 		...(result.summary ?? {}),
+		correctRatio: ratio(
+			result.summary?.notesCorrect ?? result.summary?.positionsCorrect,
+			result.summary?.notesTotal ?? result.summary?.positionsTotal
+		),
 	})));
 }
 
@@ -55,4 +75,52 @@ export function ratio(part, total) {
 
 export function sumOf(rows, key) {
 	return rows.reduce((total, row) => total + (Number.isFinite(row[key]) ? row[key] : 0), 0);
+}
+
+export function getConfigChanges(run, previous) {
+	if (!previous)
+		return [];
+
+	const before = new Map(previous.results.map(result => [result.id, JSON.stringify(result.config)]));
+
+	return run.results
+			.filter(result => before.has(result.id) && before.get(result.id) !== JSON.stringify(result.config))
+			.map(result => result.name);
+}
+
+export function getConfigChangeIndexes(runs) {
+	return runs
+			.map((run, index) => getConfigChanges(run, runs[index - 1]).length > 0 ? index : null)
+			.filter(index => index !== null);
+}
+
+export function formatValue(value, format) {
+	if (!Number.isFinite(value))
+		return "-";
+
+	if (format === "percent")
+		return `${(value * 100).toFixed(1)}%`;
+
+	if (format === "ms")
+		return `${Math.round(value)} ms`;
+
+	if (format === "cents")
+		return `${value.toFixed(1)} cents`;
+
+	return value.toFixed(2);
+}
+
+export function formatDelta(delta, format) {
+	const sign = delta > 0 ? "+" : "";
+
+	if (format === "percent")
+		return `${sign}${(delta * 100).toFixed(1)} pp`;
+
+	if (format === "ms")
+		return `${sign}${Math.round(delta)} ms`;
+
+	if (format === "cents")
+		return `${sign}${delta.toFixed(1)} cents`;
+
+	return `${sign}${delta.toFixed(2)}`;
 }

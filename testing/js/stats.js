@@ -1,5 +1,6 @@
 import { EXPORT_SCHEMA_VERSION } from "./export.js";
-import { flattenRuns, rowsOfRun, commonRows, mean, ratio, sumOf } from "./stats-data.js";
+import { STATS_METRICS, flattenRuns, getRunName, rowsOfRun, commonRows, mean, ratio, sumOf, getConfigChanges, getConfigChangeIndexes, formatValue, formatDelta } from "./stats-data.js";
+import { renderEvolutionChart, renderStatusChart, resizeCharts } from "./stats-charts.js";
 
 let runs = [];
 
@@ -20,7 +21,7 @@ const KPIS = [
 	{
 		label: "Pitch F1",
 		value: rows => mean(rows.filter(row => row.type === "pitch-detection").map(row => row.f1)),
-		format: "number",
+		format: "percent",
 		higherIsBetter: true,
 	},
 	{
@@ -55,6 +56,10 @@ function initializeStats() {
 		showErrors([]);
 		render();
 	});
+
+	document.getElementById("stats-metric").addEventListener("change", renderDashboard);
+
+	window.addEventListener("resize", resizeCharts);
 
 	render();
 }
@@ -171,8 +176,19 @@ function renderDashboard() {
 		return;
 
 	const rows = flattenRuns(runs);
+	const runNames = runs.map(getRunName);
 
 	renderKpis(rows);
+	renderMetricSelect(rows);
+
+	renderEvolutionChart("chart-evolution", {
+		rows,
+		runNames,
+		metricKey: document.getElementById("stats-metric").value,
+		configChangeIndexes: getConfigChangeIndexes(runs),
+	});
+
+	renderStatusChart("chart-status", { rows, runNames });
 }
 
 function renderKpis(rows) {
@@ -211,15 +227,21 @@ function renderKpis(rows) {
 	}
 }
 
-function getConfigChanges(run, previous) {
-	if (!previous)
-		return [];
+function renderMetricSelect(rows) {
+	const select = document.getElementById("stats-metric");
+	const current = select.value;
 
-	const before = new Map(previous.results.map(result => [result.id, JSON.stringify(result.config)]));
+	const available = STATS_METRICS.filter(metric => rows.some(row => Number.isFinite(row[metric.key])));
 
-	return run.results
-			.filter(result => before.has(result.id) && before.get(result.id) !== JSON.stringify(result.config))
-			.map(result => result.name);
+	select.replaceChildren(...available.map(metric => {
+		const option = document.createElement("option");
+		option.value = metric.key;
+		option.textContent = metric.label;
+		return option;
+	}));
+
+	if (available.some(metric => metric.key === current))
+		select.value = current;
 }
 
 function createTable(titles) {
@@ -274,31 +296,6 @@ function getDeltaClass(delta, higherIsBetter) {
 		return "";
 	
 	return (delta > 0) === higherIsBetter ? "delta-better" : "delta-worse"; 
-}
-
-function formatValue(value, format) {
-	if (!Number.isFinite(value))
-		return "-";
-
-	if (format === "percent")
-		return `${(value * 100).toFixed(1)}%`;
-
-	if (format === "ms")
-		return `${Math.round(value)} ms`;
-
-	return value.toFixed(2);
-}
-
-function formatDelta(delta, format) {
-	const sign = delta > 0 ? "+" : "";
-
-	if (format === "percent")
-		return `${sign}${(delta * 100).toFixed(1)} pp`;
-
-	if (format === "ms")
-		return `${sign}${Math.round(delta)} ms`;
-
-	return `${sign}${delta.toFixed(2)}`;
 }
 
 document.addEventListener("DOMContentLoaded", initializeStats);
